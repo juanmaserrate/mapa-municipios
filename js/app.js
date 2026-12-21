@@ -1875,6 +1875,7 @@ function bindUI() {
     document.getElementById('btnExcelHistorial').addEventListener('click', () => historial.exportarExcel());
     document.getElementById('btnExcelTablero').addEventListener('click', () => tablero.exportarExcel());
     document.getElementById('btnExcelCompetencia').addEventListener('click', () => competencia.exportarExcel());
+    document.getElementById('btnVerHistoria').addEventListener('click', () => competencia.verMunicipio(state.selectedMunicipioId));
 
     document.getElementById('btnClosePerfil').addEventListener('click', cerrarSelectorPerfil);
     document.getElementById('btnCrearPerfil').addEventListener('click', crearPerfilNuevo);

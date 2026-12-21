@@ -27,13 +27,15 @@ router.get('/competencia', async (req, res) => {
                        ROUND(AVG(c.monto_ofertado))::bigint AS promedio,
                        MIN(c.monto_ofertado) AS minimo,
                        MAX(c.monto_ofertado) AS maximo,
-                       -- Cuánto más caro o barato oferta respecto de nosotros
+                       -- Cuánto más caro o barato oferta respecto de nosotros. Quien
+                       -- cotizó solo algunas zonas o renglones no es comparable.
                        ROUND(AVG(
                            CASE WHEN l.monto_ofertado > 0 AND c.monto_ofertado IS NOT NULL
+                                     AND lower(trim(c.zonas)) IN ('', 'todas', 'todos')
                                 THEN ((c.monto_ofertado - l.monto_ofertado) / l.monto_ofertado) * 100
                            END
                        )::numeric, 1) AS desvio_vs_nosotros,
-                       MAX(COALESCE(l.fecha_apertura, l.creado_en::date)) AS ultima_vez,
+                       to_char(MAX(COALESCE(l.fecha_apertura, l.creado_en::date)), 'YYYY-MM-DD') AS ultima_vez,
                        COALESCE(
                            (SELECT string_agg(DISTINCT m2.nombre, ', ' ORDER BY m2.nombre)
                               FROM licitacion_competidores c2
@@ -106,7 +108,7 @@ router.get('/competencia', async (req, res) => {
                 minimo: c.minimo === null ? null : Number(c.minimo),
                 maximo: c.maximo === null ? null : Number(c.maximo),
                 desvio: c.desvio_vs_nosotros === null ? null : Number(c.desvio_vs_nosotros),
-                ultimaVez: c.ultima_vez ? String(c.ultima_vez).slice(0, 10) : '',
+                ultimaVez: c.ultima_vez || '',
                 donde: c.donde || ''
             })),
             porMunicipio: porMunicipio.map(m => ({

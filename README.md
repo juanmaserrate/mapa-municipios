@@ -25,7 +25,7 @@ Hoy los datos están en una sola base y todos ven lo mismo al instante.
 | **Mapa** | Los 136 municipios pintados por estado del alta, o por licitaciones. Marcadores con las oportunidades abiertas. |
 | **Tabla** | Todo junto, ordenable y filtrable, con descarga a Excel. |
 | **Tablero** | La plata: ofertado, ganado, comprometido por mes, tasa de éxito, huecos de cobertura. |
-| **Competencia** | Quiénes se presentan, a qué precio, y cómo nos fue contra cada uno. |
+| **Competencia** | Proveedores y ofertas históricas de cada municipio, quiénes se presentan, a qué precio, y cómo nos fue contra cada uno. |
 | **Historial** | Quién cargó o cambió qué, y cuándo. |
 
 ---
@@ -75,7 +75,7 @@ jobs/
   alertas.js          Arma y manda los avisos
   correr.js           Punto de entrada del trabajo programado
 
-test/pruebas.js       26 pruebas, sin dependencias
+test/pruebas.js       30 pruebas, sin dependencias
 css/                  Nueve archivos por área. El orden de carga importa.
 data/                 GeoJSON de los partidos de Buenos Aires
 ```
@@ -116,7 +116,7 @@ restringen: historial, tablero, competencia y Excel están abiertos a todos.
 ```bash
 npm install
 npm start          # http://localhost:3000
-npm test           # las 26 pruebas
+npm test           # las 30 pruebas
 ```
 
 Sin `DATABASE_URL` el sitio arranca igual, en modo de solo lectura sobre la

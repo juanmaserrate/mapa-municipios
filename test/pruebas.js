@@ -223,6 +223,49 @@ describe('Versionado de los archivos', () => {
 
 // ============================================================
 
+describe('Proveedores y ofertas por municipio', () => {
+    const { historiaDeMunicipio } = cargarNavegador(['js/competencia.js']);
+    const lista = [
+        { municipioId: 1, objeto: 'Vieja', fechaApertura: '2025-03-01', montoOfertado: 100,
+          competidores: [{ nombre: 'Empresa Uno', montoOfertado: 90, resultado: 'gano' }] },
+        { municipioId: 1, objeto: 'Nueva', fechaApertura: '2026-03-01', montoOfertado: 100,
+          competidores: [{ nombre: ' EMPRESA UNO ', montoOfertado: 120, resultado: 'participo' },
+                         { nombre: 'Empresa Dos', montoOfertado: null, resultado: 'participo' }] },
+        { municipioId: 2, objeto: 'De otro', fechaApertura: '2026-04-01', montoOfertado: 5,
+          competidores: [{ nombre: 'Empresa Uno', montoOfertado: 1, resultado: 'gano' }] }
+    ];
+
+    test('no mezcla municipios y ordena de la más nueva a la más vieja', () => {
+        const h = historiaDeMunicipio(lista, 1);
+        assert.strictEqual(h.ofertas.map(o => o.objeto).join(), 'Nueva,Vieja');
+    });
+
+    test('junta la misma empresa aunque esté escrita distinto', () => {
+        const [uno, dos] = historiaDeMunicipio(lista, 1).proveedores;
+        assert.strictEqual(uno.veces, 2);
+        assert.strictEqual(uno.gano, 1);
+        assert.strictEqual(uno.ultimoMonto, 120);
+        assert.strictEqual(uno.menores + ' de ' + uno.comparadas, '1 de 2');
+        assert.strictEqual(dos.ultimoMonto, null);
+    });
+
+    test('no compara precios con quien cotizó solo una parte', () => {
+        const parcial = [{ municipioId: 1, objeto: 'SAE', fechaApertura: '2026-05-26', montoOfertado: 100,
+            competidores: [{ nombre: 'Parcial', montoOfertado: 7, resultado: 'participo', zonas: '24, 31' },
+                           { nombre: 'Completa', montoOfertado: 99, resultado: 'participo', zonas: 'Todas' }] }];
+        const p = Object.fromEntries(historiaDeMunicipio(parcial, 1).proveedores.map(x => [x.nombre, x.comparadas]));
+        assert.strictEqual(p.Parcial, 0);
+        assert.strictEqual(p.Completa, 1);
+    });
+
+    test('un municipio sin nada devuelve listas vacías', () => {
+        const h = historiaDeMunicipio(lista, 99);
+        assert.strictEqual(h.ofertas.length + h.proveedores.length, 0);
+    });
+});
+
+// ============================================================
+
 describe('Lista de municipios del servidor', () => {
     const { leerMunicipios } = require('../db/migrar');
 
