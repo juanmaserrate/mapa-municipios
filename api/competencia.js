@@ -36,16 +36,10 @@ router.get('/competencia', async (req, res) => {
                            END
                        )::numeric, 1) AS desvio_vs_nosotros,
                        to_char(MAX(COALESCE(l.fecha_apertura, l.creado_en::date)), 'YYYY-MM-DD') AS ultima_vez,
-                       COALESCE(
-                           (SELECT string_agg(DISTINCT m2.nombre, ', ' ORDER BY m2.nombre)
-                              FROM licitacion_competidores c2
-                              JOIN licitaciones l2 ON l2.id = c2.licitacion_id
-                              JOIN municipios m2 ON m2.id = l2.municipio_id
-                             WHERE lower(trim(c2.nombre)) = ${CLAVE}),
-                           ''
-                       ) AS donde
+                       string_agg(DISTINCT m.nombre, ', ' ORDER BY m.nombre) AS donde
                   FROM licitacion_competidores c
                   JOIN licitaciones l ON l.id = c.licitacion_id
+                  JOIN municipios m ON m.id = l.municipio_id
                  GROUP BY ${CLAVE}
                  ORDER BY veces DESC, gano DESC
             `),
