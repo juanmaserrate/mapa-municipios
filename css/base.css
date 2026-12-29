@@ -81,7 +81,7 @@ input, textarea, select { font-family: inherit; }
     display: none;
     align-items: center;
     justify-content: center;
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
 }
 
 .sidebar-open-btn:hover {
@@ -102,7 +102,7 @@ input, textarea, select { font-family: inherit; }
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
 }
 
 .btn-collapse:hover {
@@ -367,7 +367,7 @@ input, textarea, select { font-family: inherit; }
     border-radius: 8px;
     font-size: 13px;
     font-weight: 500;
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
     width: 100%;
 }
 
@@ -389,7 +389,7 @@ input, textarea, select { font-family: inherit; }
     font-size: 12px;
     font-weight: 500;
     flex: 1;
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
 }
 
 .btn-secondary:hover {
@@ -407,7 +407,7 @@ input, textarea, select { font-family: inherit; }
     border-radius: 6px;
     font-size: 13px;
     font-weight: 500;
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
 }
 
 .btn-danger:hover {
@@ -423,7 +423,7 @@ input, textarea, select { font-family: inherit; }
     background: var(--bg-card);
     color: var(--text-muted);
     border-radius: 6px;
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
 }
 
 .btn-icon:hover {
@@ -439,7 +439,7 @@ input, textarea, select { font-family: inherit; }
     height: 32px;
     border-radius: 6px;
     color: var(--text-muted);
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
 }
 
 .btn-close:hover {
@@ -565,7 +565,7 @@ input, textarea, select { font-family: inherit; }
     display: flex;
     flex-direction: column;
     transform: translateX(100%);
-    transition: transform 0.25s ease;
+    transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
     z-index: 1000;
     box-shadow: -10px 0 30px rgba(0,0,0,0.3);
 }
@@ -652,7 +652,7 @@ input, textarea, select { font-family: inherit; }
     border-radius: 8px;
     cursor: pointer;
     background: var(--bg-card);
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
 }
 
 .status-option:hover { background: var(--bg-card-hover); }
@@ -723,7 +723,7 @@ input, textarea, select { font-family: inherit; }
     align-items: center;
     justify-content: center;
     color: var(--text-muted);
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
 }
 
 .file-action:hover { background: var(--border); color: var(--text); }
@@ -740,7 +740,7 @@ input, textarea, select { font-family: inherit; }
     color: var(--text-muted);
     cursor: pointer;
     font-size: 12px;
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
 }
 
 .file-upload:hover {
@@ -855,7 +855,7 @@ input, textarea, select { font-family: inherit; }
     height: 32px;
     border-radius: 8px;
     border: 2px solid transparent;
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
 }
 
 .color-picker label:hover span {

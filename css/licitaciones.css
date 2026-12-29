@@ -163,7 +163,7 @@
     font-size: 12.5px;
     cursor: pointer;
     margin: 0 !important;
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
 }
 
 .lic-soc-check:hover { border-color: var(--border-light); }
@@ -356,8 +356,11 @@
 }
 
 /* Avisos del radar dentro del panel del municipio */
-.radar-card { display: block; text-decoration: none; color: inherit; cursor: pointer; }
-.radar-card:hover { border-color: #2563eb; }
+.radar-card { display: block; text-decoration: none; color: inherit; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .15s cubic-bezier(0.23, 1, 0.32, 1); }
+.radar-card:active { transform: scale(.985); }
+.radar-card:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .radar-card:hover { border-color: #a5b4fc; box-shadow: 0 6px 18px -10px rgb(99 102 241 / .45); } }
+.radar-puntaje { font-variant-numeric: tabular-nums; }
 .radar-puntaje { min-width: 30px; text-align: center; padding: 2px 7px; border-radius: 99px; font-weight: 700; font-size: 12px; color: #fff; background: #94a3b8; }
 .radar-puntaje.alto { background: #16a34a; }
 .radar-puntaje.medio { background: #d97706; }

@@ -180,8 +180,7 @@ function actualizarBarraConexion() {
     barra.className = 'barra-conexion ok';
     barra.innerHTML = `
         <span class="punto"></span>
-        <span>Datos compartidos · sos <strong>${escapeHtml(nombre)}</strong></span>
-        <button class="barra-cambiar" id="btnCambiarPerfil">cambiar</button>
+        <span>Datos compartidos · lo que cargás lo ve todo el equipo</span>
     `;
     barra.style.display = '';
     const btn = document.getElementById('btnCambiarPerfil');

@@ -44,7 +44,8 @@ async function api(ruta, cuerpo, metodo) {
 function avisar(texto, mal) {
     const t = document.createElement('div');
     t.className = 'toast' + (mal ? ' mal' : ''); t.textContent = texto;
-    $('#avisos').appendChild(t); setTimeout(() => t.remove(), mal ? 5000 : 2600);
+    $('#avisos').appendChild(t);
+    setTimeout(() => { t.classList.add('sale'); setTimeout(() => t.remove(), 160); }, mal ? 5000 : 2600);
 }
 async function hacer(fn, ok) {
     try { const r = await fn(); if (ok) avisar(ok); await cargar(); return r; }
@@ -64,7 +65,7 @@ function dibujar() {
     const urg = E.datos.contratos.filter(c => c.estado === 'en-ejecucion' && ((c.diasFin !== null && c.diasFin <= 60) || (c.diasPoliza !== null && c.diasPoliza <= 30)));
     $('#cuenta-contratos').textContent = urg.length || '';
     if (window.barraRefrescar) window.barraRefrescar();
-    ({ radar: vistaRadar, pliegos: vistaPliegos, cotizaciones: vistaCotizaciones, contratos: vistaContratos, sociedades: vistaSociedades })[E.vista]();
+    ({ radar: vistaRadar, pliegos: vistaPliegos, cotizaciones: vistaCotizaciones, contratos: vistaContratos, sociedades: vistaSociedades, calendario: vistaCalendario })[E.vista]();
 }
 
 // ---------- Panel lateral ----------
@@ -126,7 +127,7 @@ function vistaRadar() {
         <div class="acciones-cab"><button class="btn suave" id="buscar-nuevos" ${leyendoFuentes() ? 'disabled' : ''}>${leyendoFuentes() ? 'Buscando…' : 'Buscar avisos nuevos'}</button>
         <button class="btn" id="nuevo-aviso">+ Cargar aviso</button></div>
     </div>
-    <div class="fuentes">${lectores().map(l => `<div class="fuente ${/^Leyendo/.test(l.ultimoEstado) ? 'viva' : ''} ${/^No se pudo/.test(l.ultimoEstado) ? 'mal' : ''}"><i></i><b>${esc(l.nombre)}</b><span>${esc(l.ultimoEstado || 'Todavía no se leyó')}${l.ultimaLectura && !/^Leyendo/.test(l.ultimoEstado) ? ' · ' + hace(l.ultimaLectura) : ''}</span></div>`).join('')}</div>
+    ${tiraFuentes()}
     <div class="kpis">
         <div class="kpi" style="--c:#6366f1"><b>${vigentes.length}</b><span>Oportunidades abiertas</span><small>${plataCorta(enJuego)} en presupuestos oficiales</small></div>
         <div class="kpi" style="--c:#dc2626"><b>${semana.length}</b><span>Abren en 7 días o menos</span><small>${semana.length ? esc(semana.sort((a, b) => a.dias - b.dias)[0].jurisdiccion) + ' · ' + cuando(semana[0].dias).toLowerCase() : 'Nada urgente'}</small></div>
@@ -137,11 +138,15 @@ function vistaRadar() {
         <input class="buscar" id="buscar" placeholder="Buscar por objeto, municipio u organismo…" value="${esc(f.texto)}">
         <div class="segmento" id="seg">${[['vigentes', 'Abiertas'], ['en-carrera', 'En carrera'], ['pasadas', 'Ya abrieron'], ['descartadas', 'Descartadas']].map(([k, n]) => `<button data-k="${k}" class="${f.cuando === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     </div>
-    <div class="filtros" id="chips">
+    <div id="chips">
+        <div class="filtros"><span class="rotulo">Rubro</span>
         ${f.municipio ? `<button class="chip on" data-muni="1" title="Quitar el filtro">Solo ${esc(MUNI.get(f.municipio) || 'un municipio')} ✕</button><a class="chip" href="/?municipio=${f.municipio}">Ver en el mapa →</a>` : ''}
         ${rubrosUsados.map(r => `<button class="chip ${f.rubro === r.id ? 'on' : ''}" data-rubro="${r.id}" style="--c:${r.color}"><i></i>${esc(r.nombre)}</button>`).join('')}
-        <span style="width:1px;height:20px;background:var(--borde2)"></span>
-        ${E.datos.sociedades.map(s => `<button class="chip ${f.sociedad === s.id ? 'on' : ''}" data-soc="${s.id}" style="--c:${s.color}"><i></i>Lista: ${esc(s.nombre)}</button>`).join('')}
+        </div>
+        <div class="filtros"><span class="rotulo" title="Sociedades con rubro habilitado y alta vigente">Lista para</span>
+        ${E.datos.sociedades.map(s => `<button class="chip ${f.sociedad === s.id ? 'on' : ''}" data-soc="${s.id}" style="--c:${s.color}"><i></i>${esc(s.nombre)}</button>`).join('')}
+        ${f.rubro || f.sociedad || f.texto ? '<button class="chip" data-limpiar="1">Quitar filtros ✕</button>' : ''}
+        </div>
     </div>
     <div class="lista">${lista.length ? lista.slice(0, 150).map(tarjetaOp).join('') : `<div class="vacio"><b>Nada por acá</b>Probá con otro filtro o cargá un aviso nuevo.</div>`}</div>`;
 
@@ -149,6 +154,7 @@ function vistaRadar() {
     $('#seg').onclick = (e) => { const b = e.target.closest('button'); if (b) { f.cuando = b.dataset.k; vistaRadar(); } };
     $('#chips').onclick = (e) => {
         const b = e.target.closest('.chip'); if (!b) return;
+        if (b.dataset.limpiar) { f.rubro = ''; f.sociedad = ''; f.texto = ''; }
         if (b.dataset.muni) { f.municipio = null; history.replaceState(null, '', '/gestion'); }
         if (b.dataset.rubro) f.rubro = f.rubro === b.dataset.rubro ? '' : b.dataset.rubro;
         if (b.dataset.soc) f.sociedad = f.sociedad === b.dataset.soc ? '' : b.dataset.soc;
@@ -157,6 +163,22 @@ function vistaRadar() {
     $('.lista').onclick = (e) => { const t = e.target.closest('.op'); if (t) panelOp(t.dataset.id); };
     $('#nuevo-aviso').onclick = panelNuevoAviso;
     $('#buscar-nuevos').onclick = buscarNuevos;
+    const tira = $('.fuentes'); if (tira) tira.ontoggle = () => { E.fuentesAbiertas = tira.open; };
+}
+
+// Las fuentes en un renglón: el detalle se abre solo si alguien lo pide
+function tiraFuentes() {
+    const ls = lectores(); if (!ls.length) return '';
+    const clase = (l) => /^Leyendo/.test(l.ultimoEstado) ? 'viva' : /^No se pudo/.test(l.ultimoEstado) ? 'mal' : /con errores/.test(l.ultimoEstado || '') ? 'ojo' : '';
+    const flojas = ls.filter(l => ['mal', 'ojo'].includes(clase(l))).length;
+    const ultima = ls.map(l => l.ultimaLectura).filter(Boolean).sort().pop();
+    const resumen = leyendoFuentes() ? '<b>Buscando avisos nuevos…</b>'
+        : `<b>${ls.length} fuentes leídas solas</b> ${ultima ? '· última lectura ' + hace(ultima) : '· todavía sin leer'}${flojas ? ' · ' + flojas + (flojas === 1 ? ' con algo sin leer' : ' con algo sin leer') : ''}`;
+    return `<details class="fuentes" ${E.fuentesAbiertas ? 'open' : ''}>
+        <summary><span class="puntos">${ls.map(l => `<i class="${clase(l)}"></i>`).join('')}</span><span>${resumen}</span>
+        <em><span>Detalle</span> <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg></em></summary>
+        <div class="fuentes-lista">${ls.map(l => `<div class="fuente ${clase(l)}"><i></i><b>${esc(l.nombre)}</b><span>${esc(l.ultimoEstado || 'Todavía no se leyó')}${l.ultimaLectura && !/^Leyendo/.test(l.ultimoEstado) ? ' · ' + hace(l.ultimaLectura) : ''}</span></div>`).join('')}</div>
+    </details>`;
 }
 
 // ---------- Lectores automáticos ----------
@@ -205,7 +227,7 @@ function tarjetaOp(o) {
             </div>
         </div>
         <div class="op-der">
-            <span class="monto">${plataCorta(o.presupuesto)}</span>
+            ${o.presupuesto ? `<span class="monto">${plataCorta(o.presupuesto)}</span>` : ''}
             <span class="etq ${urg ? 'mal' : o.dias !== null && o.dias < 0 ? 'gris' : 'azul'}">${o.fechaApertura ? fechaLinda(o.fechaApertura) + ' · ' + cuando(o.dias) : 'Sin fecha'}</span>
             <div class="socs">${socsDe(o)}</div>
         </div>
@@ -576,6 +598,112 @@ function panelContrato(id, lic) {
 }
 
 // ============================================================
+// CALENDARIO: todo lo que tiene fecha, en un mes
+// ============================================================
+const TIPOS_CAL = [
+    ['seguimos', 'Aperturas que seguimos', '#059669'],
+    ['apertura', 'Otras aperturas del radar', '#6366f1'],
+    ['pliego', 'Compra de pliego', '#d97706'],
+    ['alta', 'Vencen altas y certificados', '#dc2626'],
+    ['contrato', 'Contratos y pólizas', '#1d4ed8']
+];
+const colorCal = (t) => TIPOS_CAL.find(x => x[0] === t)[2];
+
+function eventosCalendario() {
+    const d = E.datos, ev = [];
+    const lugar = (o) => o.municipioId ? MUNI.get(o.municipioId) : (o.jurisdiccion || o.organismo || '');
+    for (const o of d.oportunidades) {
+        if (o.estado === 'descartada') continue;
+        const sigue = o.estado === 'interesa' || o.estado === 'en-carrera';
+        if (o.fechaApertura) ev.push({ f: o.fechaApertura, tipo: sigue ? 'seguimos' : 'apertura', hora: o.horaApertura, texto: o.objeto, sub: [lugar(o), o.presupuesto ? plataCorta(o.presupuesto) : ''].filter(Boolean).join(' · '), op: o.id, peso: o.puntaje });
+        if (o.fechaPliego && sigue) ev.push({ f: o.fechaPliego, tipo: 'pliego', texto: 'Último día para comprar el pliego', sub: o.objeto, op: o.id, peso: 100 });
+    }
+    for (const l of E.lics) {
+        if (!l.fechaApertura || d.oportunidades.some(o => o.licitacionId === l.id)) continue;
+        ev.push({ f: String(l.fechaApertura).slice(0, 10), tipo: 'seguimos', texto: l.objeto || l.titulo || l.nombre || 'Licitación cargada en el mapa', sub: MUNI.get(l.municipioId) || '', url: l.municipioId ? '/?municipio=' + l.municipioId : '/#tabla', peso: 100 });
+    }
+    for (const i of d.inscripciones) {
+        if (i.estado !== 'inscripto' || !i.fechaVto || i.sinVto) continue;
+        const s = soc(i.sociedadId);
+        ev.push({ f: i.fechaVto, tipo: 'alta', texto: 'Vence el alta de ' + (s ? s.nombre : 'una sociedad'), sub: MUNI.get(i.municipioId) || '', url: '/?municipio=' + i.municipioId, peso: 90 });
+    }
+    for (const s of d.sociedades) if (s.mipymeVto) ev.push({ f: s.mipymeVto, tipo: 'alta', texto: 'Vence el certificado MiPyME', sub: s.nombre, vista: 'sociedades', peso: 90 });
+    for (const c of d.contratos) {
+        const n = c.titulo || c.objeto || c.organismo || 'Contrato';
+        if (c.fechaFin) ev.push({ f: c.fechaFin, tipo: 'contrato', texto: 'Termina el contrato', sub: n, contrato: c.id, peso: 95 });
+        if (c.polizaVto) ev.push({ f: c.polizaVto, tipo: 'contrato', texto: 'Vence la póliza', sub: n, contrato: c.id, peso: 95 });
+    }
+    const orden = TIPOS_CAL.map(t => t[0]);
+    return ev.sort((a, b) => a.f.localeCompare(b.f) || orden.indexOf(a.tipo) - orden.indexOf(b.tipo) || (b.peso || 0) - (a.peso || 0));
+}
+
+function vistaCalendario() {
+    const hoy = E.datos.hoy;
+    const C = E.cal || (E.cal = { mes: hoy.slice(0, 7), dia: hoy, ver: Object.fromEntries(TIPOS_CAL.map(t => [t[0], true])) });
+    const todos = eventosCalendario();
+    const ev = todos.filter(e => C.ver[e.tipo]);
+    const porDia = new Map();
+    for (const e of ev) { if (!porDia.has(e.f)) porDia.set(e.f, []); porDia.get(e.f).push(e); }
+
+    const [a, m] = C.mes.split('-').map(Number);
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const primero = new Date(Date.UTC(a, m - 1, 1));
+    const corrido = (primero.getUTCDay() + 6) % 7;                      // la semana empieza el lunes
+    const diasMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
+    const filas = Math.ceil((corrido + diasMes) / 7);
+    const celdas = Array.from({ length: filas * 7 }, (_, i) => new Date(Date.UTC(a, m - 1, 1 - corrido + i)));
+    const nombreMes = primero.toLocaleDateString('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const delMes = ev.filter(e => e.f.slice(0, 7) === C.mes);
+    const delDia = porDia.get(C.dia) || [];
+    const diaLargo = new Date(C.dia + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const proximo = ev.find(e => e.f > C.dia);
+    const item = (e, i) => `<button class="cal-item" data-i="${i}" style="--c:${colorCal(e.tipo)}"><i></i><div><b>${esc(e.texto)}</b>${e.sub ? `<small>${esc(e.sub)}</small>` : ''}</div>${e.hora ? `<em>${esc(String(e.hora).slice(0, 5))}</em>` : ''}</button>`;
+
+    $('#vista').innerHTML = `
+    <div class="cabecera"><div><h1>Calendario</h1>
+        <p class="sub">Todo lo que tiene fecha en un solo lugar: aperturas, compra de pliegos, vencimientos de altas, contratos y pólizas.</p></div>
+        <div class="cal-nav"><button class="btn fantasma chico" data-mes="-1" aria-label="Mes anterior">‹</button><b>${esc(nombreMes)}</b><button class="btn fantasma chico" data-mes="1" aria-label="Mes siguiente">›</button><button class="btn suave chico" data-mes="0">Hoy</button></div>
+    </div>
+    <div class="filtros" id="cal-tipos">${TIPOS_CAL.map(([k, n, c]) => { const cant = todos.filter(e => e.tipo === k && e.f.slice(0, 7) === C.mes).length; return `<button class="chip ${C.ver[k] ? 'on' : ''}" data-k="${k}" style="--c:${c}"><i></i>${n} <span class="cal-cant">${cant}</span></button>`; }).join('')}</div>
+    <div class="cal">
+        <div class="cal-mes">
+            <div class="cal-semana">${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => `<span>${d}</span>`).join('')}</div>
+            <div class="cal-grilla" style="--filas:${filas}">${celdas.map(d => {
+                const f = iso(d), es = porDia.get(f) || [];
+                return `<button class="cal-dia ${d.getUTCMonth() !== m - 1 ? 'fuera' : ''} ${f === hoy ? 'hoy' : ''} ${f === C.dia ? 'elegido' : ''} ${f < hoy ? 'pasado' : ''}" data-f="${f}" aria-label="${d.getUTCDate()}, ${es.length} fechas">
+                    <span class="cal-num">${d.getUTCDate()}</span>
+                    ${es.slice(0, 3).map(e => `<span class="cal-ev" style="--c:${colorCal(e.tipo)}">${esc(e.texto)}</span>`).join('')}
+                    ${es.length > 3 ? `<span class="cal-mas">+${es.length - 3} más</span>` : ''}
+                    ${es.length ? `<span class="cal-puntos">${[...new Set(es.map(e => e.tipo))].map(t => `<i style="--c:${colorCal(t)}"></i>`).join('')}</span>` : ''}
+                </button>`; }).join('')}</div>
+        </div>
+        <aside class="cal-agenda">
+            <h3>${esc(diaLargo)}${C.dia === hoy ? ' · hoy' : ''}</h3>
+            <p class="sub">${delDia.length ? delDia.length + (delDia.length === 1 ? ' fecha' : ' fechas') : 'Nada este día'} · ${delMes.length} en el mes</p>
+            <div class="cal-lista">${delDia.map(item).join('') || (proximo ? `<div class="cal-vacio">Lo próximo es el <button class="cal-ir" data-f="${proximo.f}">${fechaLinda(proximo.f)}</button></div>` : '<div class="cal-vacio">No hay nada más adelante.</div>')}</div>
+        </aside>
+    </div>`;
+
+    $('.cal-nav').onclick = (e) => {
+        const b = e.target.closest('[data-mes]'); if (!b) return;
+        const paso = Number(b.dataset.mes);
+        if (!paso) { C.mes = hoy.slice(0, 7); C.dia = hoy; }
+        else { const d = new Date(Date.UTC(a, m - 1 + paso, 1)); C.mes = iso(d).slice(0, 7); C.dia = C.mes === hoy.slice(0, 7) ? hoy : iso(d); }
+        vistaCalendario();
+    };
+    $('#cal-tipos').onclick = (e) => { const b = e.target.closest('.chip'); if (b) { C.ver[b.dataset.k] = !C.ver[b.dataset.k]; vistaCalendario(); } };
+    const irA = (f) => { C.dia = f; C.mes = f.slice(0, 7); vistaCalendario(); };
+    $('.cal-grilla').onclick = (e) => { const b = e.target.closest('.cal-dia'); if (b) irA(b.dataset.f); };
+    $('.cal-lista').onclick = (e) => {
+        const ir = e.target.closest('.cal-ir'); if (ir) return irA(ir.dataset.f);
+        const b = e.target.closest('.cal-item'); if (!b) return;
+        const x = delDia[Number(b.dataset.i)];
+        if (x.op) panelOp(x.op); else if (x.contrato) panelContrato(x.contrato);
+        else if (x.vista) location.hash = x.vista; else if (x.url) location.href = x.url;
+    };
+}
+
+// ============================================================
 // SOCIEDADES
 // ============================================================
 function vistaSociedades() {
@@ -626,7 +754,7 @@ function panelRubro(id) {
 }
 
 // ---------- Arranque ----------
-E.vista = ['radar', 'pliegos', 'cotizaciones', 'contratos', 'sociedades'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'radar';
+E.vista = ['radar', 'pliegos', 'cotizaciones', 'contratos', 'sociedades', 'calendario'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'radar';
 const PARAM = new URLSearchParams(location.search);
 if (Number(PARAM.get('municipio'))) { E.filtro.municipio = Number(PARAM.get('municipio')); E.vista = 'radar'; }
 if (PARAM.get('op')) E.vista = 'radar';
@@ -636,5 +764,5 @@ cargar().then(() => {
 }).catch(e => { $('#vista').innerHTML = `<div class="vacio"><b>No se pudo cargar</b>${esc(e.message)}</div>`; });
 window.addEventListener('hashchange', () => {
     const v = location.hash.slice(1);
-    if (v !== E.vista && E.datos && ['radar', 'pliegos', 'cotizaciones', 'contratos', 'sociedades'].includes(v)) { E.vista = v; dibujar(); }
+    if (v !== E.vista && E.datos && ['radar', 'pliegos', 'cotizaciones', 'contratos', 'sociedades', 'calendario'].includes(v)) { cerrarPanel(); E.vista = v; dibujar(); window.scrollTo(0, 0); }
 });

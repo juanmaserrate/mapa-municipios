@@ -80,7 +80,7 @@
     font-family: inherit;
     text-align: left;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease;
 }
 
 .perfil-item:hover {
