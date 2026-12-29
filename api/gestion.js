@@ -93,14 +93,15 @@ async function contexto() {
 router.get('/gestion/mapa', manejar(async (req, res) => {
     const ctx = await contexto();
     const ops = await consultar(`SELECT * FROM oportunidades
-        WHERE estado = 'nueva' AND municipio_id IS NOT NULL
+        WHERE estado IN ('nueva','interesa') AND municipio_id IS NOT NULL
           AND (fecha_apertura IS NULL OR fecha_apertura >= current_date) ORDER BY fecha_apertura NULLS LAST`);
     res.json({ oportunidades: ops.map(o => {
         const e = radar.evaluar(o, ctx);
         return { id: o.id, municipioId: o.municipio_id, objeto: o.objeto, tipo: o.tipo, numero: o.numero,
             fechaApertura: fecha(o.fecha_apertura), presupuesto: num(o.presupuesto), puntaje: e.puntaje, dias: e.dias,
             listas: e.porSociedad.filter(p => p.situacion === 'lista').map(p => p.sociedadId),
-            sinAlta: e.porSociedad.filter(p => p.situacion === 'sin-alta').map(p => p.sociedadId) };
+            enTramite: e.porSociedad.filter(p => p.situacion === 'sin-alta' && p.alta === 'en-tramite').map(p => p.sociedadId),
+            sinAlta: e.porSociedad.filter(p => p.situacion === 'sin-alta' && p.alta !== 'en-tramite').map(p => p.sociedadId) };
     }) });
 }));
 
@@ -398,6 +399,42 @@ router.post('/gestion/oportunidades/:id/a-licitacion', manejar(async (req, res) 
         return licId;
     });
     res.json({ ok: true, licitacionId: id });
+}));
+
+// Del aviso al alta: anota en el mapa que la sociedad empieza (o terminó) la inscripción
+// en el municipio de esta oportunidad. No pisa los datos que ya tenga el alta.
+router.post('/gestion/oportunidades/:id/alta', manejar(async (req, res) => {
+    const perfil = perfilDe(req);
+    const b = req.body || {};
+    if (!b.sociedadId || !['iniciar', 'inscripta'].includes(b.paso)) throw falta('Falta la sociedad o el paso');
+    const ins = await enTransaccion(async (c) => {
+        const o = (await c.query('SELECT * FROM oportunidades WHERE id=$1', [req.params.id])).rows[0];
+        if (!o) throw falta('No existe esa oportunidad');
+        if (!o.municipio_id) throw falta('Primero indicá de qué municipio es');
+        const motivo = 'Por el aviso ' + [o.tipo, o.numero].filter(Boolean).join(' ') + ': ' + txt(o.objeto, 140)
+            + (o.fecha_apertura ? ' (abre ' + fecha(o.fecha_apertura).split('-').reverse().join('/') + ')' : '');
+        const previa = (await c.query('SELECT * FROM inscripciones WHERE municipio_id=$1 AND sociedad_id=$2', [o.municipio_id, b.sociedadId])).rows[0];
+        let fila;
+        if (b.paso === 'iniciar') {
+            fila = (await c.query(
+                `INSERT INTO inscripciones (id, municipio_id, sociedad_id, estado, descripcion, notas, creado_por)
+                 VALUES ($1,$2,$3,'por-iniciar','Alta en trámite',$4,$5)
+                 ON CONFLICT (municipio_id, sociedad_id) DO UPDATE SET estado='por-iniciar',
+                    notas = CASE WHEN inscripciones.notas = '' THEN EXCLUDED.notas ELSE inscripciones.notas || E'\n' || EXCLUDED.notas END,
+                    actualizado_por=$5, actualizado_en=now()
+                 RETURNING *`, [nuevoId('ins'), o.municipio_id, b.sociedadId, motivo, perfil.nombre])).rows[0];
+        } else {
+            if (!previa) throw falta('Esa sociedad no tiene un alta iniciada en este municipio');
+            fila = (await c.query(
+                `UPDATE inscripciones SET estado='inscripto', fecha_alta=current_date, fecha_vto=NULL,
+                    descripcion = CASE WHEN descripcion IN ('', 'Alta en trámite') THEN 'Inscripta' ELSE descripcion END,
+                    actualizado_por=$2, actualizado_en=now() WHERE id=$1 RETURNING *`, [previa.id, perfil.nombre])).rows[0];
+        }
+        await registrar(c, perfil, 'guardar', 'inscripcion', fila.id, previa || null, { desde: 'radar', paso: b.paso, oportunidad: o.id, estado: fila.estado });
+        if (o.estado === 'nueva') await c.query("UPDATE oportunidades SET estado='interesa', actualizado_por=$2, actualizado_en=now() WHERE id=$1", [o.id, perfil.nombre]);
+        return fila;
+    });
+    res.json({ ok: true, inscripcionId: ins.id, estado: ins.estado });
 }));
 
 router.post('/gestion/oportunidades/:id/municipio', manejar(async (req, res) => {

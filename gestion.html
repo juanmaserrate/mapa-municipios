@@ -3,29 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gestión Comercial</title>
+    <title>Comercial · Real de Catorce</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/gestion.css">
+    <link rel="stylesheet" href="css/barra.css">
 </head>
 <body>
-<header class="barra">
-    <a class="marca" href="/gestion">
-        <span class="marca-logo">G</span>
-        <span><strong>Gestión Comercial</strong><small>Licitaciones de punta a punta</small></span>
-    </a>
-    <nav class="nav" id="nav">
-        <button data-vista="radar" class="activa">Radar <span class="cuenta" id="cuenta-radar"></span></button>
-        <button data-vista="pliegos">Pliegos</button>
-        <button data-vista="cotizaciones">Cotizaciones</button>
-        <button data-vista="contratos">Contratos <span class="cuenta alerta" id="cuenta-contratos"></span></button>
-        <button data-vista="sociedades">Sociedades</button>
-    </nav>
-    <div class="barra-der">
-        <a class="btn fantasma" href="/">← Mapa comercial</a>
-        <span class="perfil" id="perfil"></span>
-    </div>
-</header>
 
 <main id="vista"></main>
 
@@ -33,6 +17,7 @@
 <aside class="panel" id="panel" aria-hidden="true"></aside>
 <div class="avisos-flotantes" id="avisos"></div>
 
+<script src="js/barra.js"></script>
 <script src="js/municipios.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="js/gestion.js"></script>

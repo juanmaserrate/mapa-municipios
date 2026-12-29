@@ -63,7 +63,7 @@ function dibujar() {
     $('#cuenta-radar').textContent = vig.length || '';
     const urg = E.datos.contratos.filter(c => c.estado === 'en-ejecucion' && ((c.diasFin !== null && c.diasFin <= 60) || (c.diasPoliza !== null && c.diasPoliza <= 30)));
     $('#cuenta-contratos').textContent = urg.length || '';
-    const p = perfil(); $('#perfil').textContent = p ? p.nombre : 'Sin perfil (elegilo en el mapa)';
+    if (window.barraRefrescar) window.barraRefrescar();
     ({ radar: vistaRadar, pliegos: vistaPliegos, cotizaciones: vistaCotizaciones, contratos: vistaContratos, sociedades: vistaSociedades })[E.vista]();
 }
 
@@ -247,7 +247,10 @@ function panelOp(id) {
                 return `<label class="fila-soc"><input type="checkbox" value="${s.id}" ${ok ? 'checked' : ''}>
                     <div><b><span class="punto" style="--c:${s.color}"></span> ${esc(s.nombre)}</b>
                     <small>${texto[ps.alta]}${ps.diasVto !== null && ps.diasVto >= 0 && ps.diasVto <= 45 ? ` (vence en ${ps.diasVto} días)` : ''} · rubro: ${resp[ps.respaldo]}${ps.vendio ? ' · ya lo vendió' : ''}</small></div>
-                    <span class="etq ${ok ? 'ok' : ps.situacion === 'sin-alta' ? 'ojo' : 'gris'}">${ok ? 'Lista' : ps.situacion === 'sin-alta' ? 'Falta alta' : ps.situacion === 'sin-rubro' ? 'Sin rubro' : ps.situacion === 'fuera-zona' ? 'Fuera de zona' : 'No aplica'}</span></label>`; }).join('')}
+                    ${ps.situacion === 'sin-alta' && o.municipioId ? (ps.alta === 'en-tramite'
+                        ? `<button class="btn chico suave" data-alta="inscripta" data-soc="${s.id}" title="El municipio ya nos dio el alta">Ya está inscripta</button>`
+                        : `<button class="btn chico" data-alta="iniciar" data-soc="${s.id}" title="Queda anotada en el mapa como alta en trámite">${ps.alta === 'vencida' ? 'Renovar alta' : 'Iniciar alta'}</button>`) : ''}
+                    <span class="etq ${ok ? 'ok' : ps.situacion === 'sin-alta' ? 'ojo' : 'gris'}">${ok ? 'Lista' : ps.situacion === 'sin-alta' ? (ps.alta === 'en-tramite' ? 'Alta en trámite' : 'Falta alta') : ps.situacion === 'sin-rubro' ? 'Sin rubro' : ps.situacion === 'fuera-zona' ? 'Fuera de zona' : 'No aplica'}</span></label>`; }).join('')}
         </div>
         ${o.estado === 'descartada' && o.motivo ? `<div class="aviso">Descartada: ${esc(o.motivo)}</div>` : ''}
     </div>
@@ -256,6 +259,12 @@ function panelOp(id) {
         ${o.estado === 'nueva' ? `<button class="btn suave" data-a="interesa">Me interesa</button>` : ''}
         ${o.licitacionId ? `<span class="etq ok">Ya está en licitaciones</span>` : `<button class="btn" data-a="vamos">Vamos por esta →</button>`}
     </div>`);
+    p.querySelectorAll('[data-alta]').forEach(b => b.onclick = async (e) => {
+        e.preventDefault();
+        const r = await hacer(() => api(`/gestion/oportunidades/${id}/alta`, { sociedadId: b.dataset.soc, paso: b.dataset.alta }),
+            b.dataset.alta === 'iniciar' ? 'Alta iniciada: ya figura en el mapa' : 'Alta registrada: la sociedad quedó lista');
+        if (r) panelOp(id);
+    });
     const m = $('#op-muni', p);
     if (m) m.onchange = () => hacer(() => api(`/gestion/oportunidades/${id}/municipio`, { municipioId: m.value || null }), 'Municipio guardado').then(() => panelOp(id));
     $('.panel-pie', p).onclick = async (e) => {

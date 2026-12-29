@@ -78,6 +78,11 @@ window.addEventListener('DOMContentLoaded', async () => {
 
     if (modoServidor && !api.perfil) abrirSelectorPerfil();
     if (modoServidor) cargarRadar();
+
+    // La barra común cambia de vista por la dirección (#tabla, #tablero…)
+    const vistaPedida = () => { const h = location.hash.slice(1); return ['tabla', 'tablero', 'competencia', 'historial'].includes(h) ? h : 'mapa'; };
+    window.addEventListener('hashchange', () => mostrarVista(vistaPedida()));
+    if (vistaPedida() !== 'mapa') mostrarVista(vistaPedida());
 });
 
 // ============================================================
@@ -95,6 +100,7 @@ function leerPerfilGuardado() {
 
 function guardarPerfil(perfil) {
     api.perfil = perfil;
+    setTimeout(() => { if (window.barraRefrescar) window.barraRefrescar(); }, 0);
     try {
         localStorage.setItem(PERFIL_KEY, JSON.stringify(perfil));
     } catch (e) { /* sin espacio: el perfil se vuelve a pedir la próxima */ }
@@ -1143,7 +1149,9 @@ function renderRadarEnPanel(municipioId) {
                 ${o.fechaApertura ? `<span class="meta-chip">Abre ${fechaLegible(o.fechaApertura)}</span>` : ''}
                 ${o.presupuesto ? `<span class="monto-badge">${formatMonto(o.presupuesto)}</span>` : ''}
                 ${o.listas.length ? `<span class="meta-chip radar-ok">Lista: ${escapeHtml(o.listas.map(nombre).join(', '))}</span>`
-                    : o.sinAlta.length ? `<span class="lic-sin-empresa">Falta el alta: ${escapeHtml(o.sinAlta.map(nombre).join(', '))}</span>` : ''}
+                    : ''}
+                ${o.enTramite.length ? `<span class="meta-chip">Alta en trámite: ${escapeHtml(o.enTramite.map(nombre).join(', '))}</span>` : ''}
+                ${!o.listas.length && o.sinAlta.length ? `<span class="lic-sin-empresa">Falta el alta: ${escapeHtml(o.sinAlta.map(nombre).join(', '))}</span>` : ''}
             </div>
         </a>`).join('') +
         `<a class="btn-secondary radar-todas" href="/gestion?municipio=${municipioId}">${ops.length > 5 ? 'Ver las ' + ops.length + ' en el radar' : 'Abrir en el radar'} →</a>`;
