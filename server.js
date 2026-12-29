@@ -11,7 +11,9 @@ const apiLicitaciones = require('./api/licitaciones');
 const apiAlertas = require('./api/alertas');
 const apiResumen = require('./api/resumen');
 const apiCompetencia = require('./api/competencia');
-const { indexVersionado } = require('./lib/versionado');
+const apiGestion = require('./api/gestion');
+const fs = require('fs');
+const { indexVersionado, versionarHtml } = require('./lib/versionado');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -35,6 +37,7 @@ app.use('/api', apiLicitaciones);
 app.use('/api', apiAlertas);
 app.use('/api', apiResumen);
 app.use('/api', apiCompetencia);
+app.use('/api', apiGestion);
 
 // El index se sirve con los numeros de version calculados del contenido
 // de cada archivo, asi nadie tiene que acordarse de subirlos a mano.
@@ -43,6 +46,15 @@ function servirIndex(req, res) {
 }
 
 app.get('/', servirIndex);
+
+// Gestión comercial: radar, pliegos, cotizaciones y contratos
+let gestionHtml = null;
+app.get(['/gestion', '/gestion.html'], (req, res) => {
+    if (!gestionHtml || process.env.NODE_ENV !== 'production') {
+        gestionHtml = versionarHtml(fs.readFileSync(path.join(__dirname, 'gestion.html'), 'utf8'));
+    }
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate').type('html').send(gestionHtml);
+});
 app.use(express.static(__dirname, { index: false }));
 
 // Cualquier ruta que no sea de la API devuelve el sitio
@@ -62,6 +74,7 @@ async function arrancar() {
 
     app.listen(PORT, () => {
         console.log(`Mapa Comercial en el puerto ${PORT} · base: ${hayBase ? 'configurada' : 'NO configurada'}`);
+        if (hayBase) apiGestion.programarLectores();
     });
 }
 

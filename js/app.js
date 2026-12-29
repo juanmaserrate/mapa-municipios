@@ -77,6 +77,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (esCelular()) document.querySelector('.app').classList.add('sidebar-collapsed');
 
     if (modoServidor && !api.perfil) abrirSelectorPerfil();
+    if (modoServidor) cargarRadar();
 });
 
 // ============================================================
@@ -759,6 +760,9 @@ function cargarPartidos() {
             partidosLayer.addTo(map);
             partidosLayer.bringToBack();
             actualizarLabelsPartidos();
+            // Llegada desde Gestión Comercial: /?municipio=ID abre ese municipio
+            const pedido = Number(new URLSearchParams(location.search).get('municipio'));
+            if (pedido && MUNICIPIOS_POR_ID[pedido]) irAPartido(pedido);
         })
         .catch(err => {
             console.error('Error cargando partidos:', err);
@@ -1100,7 +1104,49 @@ function abrirPanelPartido(municipioONombre) {
     document.getElementById('detailsTitle').textContent = muni.nombre;
     renderInscripcionesList();
     licitaciones.renderEnPanel(muni.id);
+    renderRadarEnPanel(muni.id);
     document.getElementById('detailsPanel').classList.add('open');
+}
+
+// ---------- Radar de Gestión Comercial dentro del mapa ----------
+// Avisos abiertos que el radar encontró para cada municipio. Si el módulo
+// no responde, el bloque se esconde y el mapa sigue igual.
+let radarOps = null;
+async function cargarRadar() {
+    try {
+        const r = await api.pedir('/gestion/mapa');
+        radarOps = (r && r.oportunidades) || [];
+    } catch (e) { radarOps = null; }
+    if (state.selectedMunicipioId) renderRadarEnPanel(state.selectedMunicipioId);
+}
+
+function renderRadarEnPanel(municipioId) {
+    const bloque = document.getElementById('bloqueRadar');
+    const cont = document.getElementById('radarList');
+    if (!bloque || !cont) return;
+    bloque.style.display = radarOps ? '' : 'none';
+    if (!radarOps) return;
+    const ops = radarOps.filter(o => o.municipioId === municipioId).sort((a, b) => b.puntaje - a.puntaje);
+    if (!ops.length) {
+        cont.innerHTML = '<div class="empty-state">El radar no tiene avisos abiertos de este municipio.</div>';
+        return;
+    }
+    const nombre = id => (state.clientes.find(c => c.id === id) || {}).nombre || id;
+    cont.innerHTML = ops.slice(0, 5).map(o => `
+        <a class="lic-card radar-card" href="/gestion?op=${encodeURIComponent(o.id)}">
+            <div class="lic-top">
+                <span class="radar-puntaje ${o.puntaje >= 60 ? 'alto' : o.puntaje >= 40 ? 'medio' : 'bajo'}">${o.puntaje}</span>
+                <span class="lic-exp">${escapeHtml([o.tipo, o.numero].filter(Boolean).join(' '))}</span>
+            </div>
+            <div class="lic-objeto">${escapeHtml(o.objeto.length > 110 ? o.objeto.slice(0, 110) + '…' : o.objeto)}</div>
+            <div class="lic-chips">
+                ${o.fechaApertura ? `<span class="meta-chip">Abre ${fechaLegible(o.fechaApertura)}</span>` : ''}
+                ${o.presupuesto ? `<span class="monto-badge">${formatMonto(o.presupuesto)}</span>` : ''}
+                ${o.listas.length ? `<span class="meta-chip radar-ok">Lista: ${escapeHtml(o.listas.map(nombre).join(', '))}</span>`
+                    : o.sinAlta.length ? `<span class="lic-sin-empresa">Falta el alta: ${escapeHtml(o.sinAlta.map(nombre).join(', '))}</span>` : ''}
+            </div>
+        </a>`).join('') +
+        `<a class="btn-secondary radar-todas" href="/gestion?municipio=${municipioId}">${ops.length > 5 ? 'Ver las ' + ops.length + ' en el radar' : 'Abrir en el radar'} →</a>`;
 }
 
 function cerrarPanel() {
