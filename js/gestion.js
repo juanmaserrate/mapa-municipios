@@ -4,7 +4,7 @@
 // Una sola página, sin framework. El estado viene entero de /api/gestion/estado
 // y cada pantalla se dibuja de nuevo cuando cambia.
 
-const E = { datos: null, vista: 'radar', filtro: { texto: '', rubro: '', sociedad: '', cuando: 'vigentes' }, lics: [] };
+const E = { datos: null, vista: 'radar', filtro: { texto: '', rubro: '', sociedad: '', cuando: 'vigentes', municipio: null }, lics: [] };
 const MUNI = new Map(MUNICIPIOS.map(m => [m.id, m.nombre]));
 
 // ---------- Utilidades ----------
@@ -102,6 +102,7 @@ function vistaRadar() {
         if (f.cuando === 'en-carrera' && o.estado !== 'en-carrera') return false;
         if (f.cuando === 'descartadas' && o.estado !== 'descartada') return false;
         if (f.cuando === 'pasadas' && !(o.dias !== null && o.dias < 0 && o.estado !== 'descartada')) return false;
+        if (f.municipio && o.municipioId !== f.municipio) return false;
         if (f.rubro && o.rubroId !== f.rubro) return false;
         if (f.sociedad && !o.porSociedad.some(p => p.sociedadId === f.sociedad && p.situacion === 'lista')) return false;
         if (f.texto) {
@@ -137,6 +138,7 @@ function vistaRadar() {
         <div class="segmento" id="seg">${[['vigentes', 'Abiertas'], ['en-carrera', 'En carrera'], ['pasadas', 'Ya abrieron'], ['descartadas', 'Descartadas']].map(([k, n]) => `<button data-k="${k}" class="${f.cuando === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     </div>
     <div class="filtros" id="chips">
+        ${f.municipio ? `<button class="chip on" data-muni="1" title="Quitar el filtro">Solo ${esc(MUNI.get(f.municipio) || 'un municipio')} ✕</button><a class="chip" href="/?municipio=${f.municipio}">Ver en el mapa →</a>` : ''}
         ${rubrosUsados.map(r => `<button class="chip ${f.rubro === r.id ? 'on' : ''}" data-rubro="${r.id}" style="--c:${r.color}"><i></i>${esc(r.nombre)}</button>`).join('')}
         <span style="width:1px;height:20px;background:var(--borde2)"></span>
         ${E.datos.sociedades.map(s => `<button class="chip ${f.sociedad === s.id ? 'on' : ''}" data-soc="${s.id}" style="--c:${s.color}"><i></i>Lista: ${esc(s.nombre)}</button>`).join('')}
@@ -147,6 +149,7 @@ function vistaRadar() {
     $('#seg').onclick = (e) => { const b = e.target.closest('button'); if (b) { f.cuando = b.dataset.k; vistaRadar(); } };
     $('#chips').onclick = (e) => {
         const b = e.target.closest('.chip'); if (!b) return;
+        if (b.dataset.muni) { f.municipio = null; history.replaceState(null, '', '/gestion'); }
         if (b.dataset.rubro) f.rubro = f.rubro === b.dataset.rubro ? '' : b.dataset.rubro;
         if (b.dataset.soc) f.sociedad = f.sociedad === b.dataset.soc ? '' : b.dataset.soc;
         vistaRadar();
@@ -236,6 +239,7 @@ function panelOp(id) {
             ${o.garantia ? `<div class="dato"><small>Garantía</small><b>${esc(o.garantia)}</b></div>` : ''}
             ${o.muestras ? `<div class="dato"><small>Muestras</small><b>${esc(o.muestras)}</b></div>` : ''}
         </div></div>
+        ${o.municipioId ? `<div class="bloque"><a class="btn suave" href="/?municipio=${o.municipioId}">Ver ${esc(MUNI.get(o.municipioId) || 'el municipio')} en el mapa${o.porSociedad.some(x => x.situacion === 'sin-alta') ? ' y cargar el alta' : ''} →</a></div>` : ''}
         ${!o.municipioId ? `<div class="bloque"><h3>¿De qué municipio es?</h3><label class="c">Si es de la Provincia o de la Nación, dejalo vacío
             <select class="campo" id="op-muni"><option value="">— Provincia / Nación / otro —</option>${MUNICIPIOS.map(m => `<option value="${m.id}">${esc(m.nombre)}</option>`).join('')}</select></label></div>` : ''}
         <div class="bloque"><h3>Con qué sociedad nos presentamos</h3>
@@ -614,7 +618,13 @@ function panelRubro(id) {
 
 // ---------- Arranque ----------
 E.vista = ['radar', 'pliegos', 'cotizaciones', 'contratos', 'sociedades'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'radar';
-cargar().catch(e => { $('#vista').innerHTML = `<div class="vacio"><b>No se pudo cargar</b>${esc(e.message)}</div>`; });
+const PARAM = new URLSearchParams(location.search);
+if (Number(PARAM.get('municipio'))) { E.filtro.municipio = Number(PARAM.get('municipio')); E.vista = 'radar'; }
+if (PARAM.get('op')) E.vista = 'radar';
+cargar().then(() => {
+    const op = PARAM.get('op');
+    if (op && E.datos.oportunidades.some(o => o.id === op)) panelOp(op);
+}).catch(e => { $('#vista').innerHTML = `<div class="vacio"><b>No se pudo cargar</b>${esc(e.message)}</div>`; });
 window.addEventListener('hashchange', () => {
     const v = location.hash.slice(1);
     if (v !== E.vista && E.datos && ['radar', 'pliegos', 'cotizaciones', 'contratos', 'sociedades'].includes(v)) { E.vista = v; dibujar(); }

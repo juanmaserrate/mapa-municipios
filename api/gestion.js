@@ -89,6 +89,21 @@ async function contexto() {
 
 // ---------- Todo de una ----------
 
+// Lo que el mapa necesita del radar: avisos abiertos que tienen municipio
+router.get('/gestion/mapa', manejar(async (req, res) => {
+    const ctx = await contexto();
+    const ops = await consultar(`SELECT * FROM oportunidades
+        WHERE estado = 'nueva' AND municipio_id IS NOT NULL
+          AND (fecha_apertura IS NULL OR fecha_apertura >= current_date) ORDER BY fecha_apertura NULLS LAST`);
+    res.json({ oportunidades: ops.map(o => {
+        const e = radar.evaluar(o, ctx);
+        return { id: o.id, municipioId: o.municipio_id, objeto: o.objeto, tipo: o.tipo, numero: o.numero,
+            fechaApertura: fecha(o.fecha_apertura), presupuesto: num(o.presupuesto), puntaje: e.puntaje, dias: e.dias,
+            listas: e.porSociedad.filter(p => p.situacion === 'lista').map(p => p.sociedadId),
+            sinAlta: e.porSociedad.filter(p => p.situacion === 'sin-alta').map(p => p.sociedadId) };
+    }) });
+}));
+
 router.get('/gestion/estado', manejar(async (req, res) => {
     const ctx = await contexto();
     const [actividades, fuentes, ops, pliegos, cotizaciones, contratos] = await Promise.all([
