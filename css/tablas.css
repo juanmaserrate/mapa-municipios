@@ -313,3 +313,7 @@
     .hist-dia { padding: 0 12px; }
     .hist-filtros select { flex: 1; }
 }
+
+/* El historial no se pudo leer: es un error, no una lista vacía */
+.hist-error { color: #dc2626; line-height: 1.7; }
+.hist-error .btn-secondary { margin-top: 10px; }

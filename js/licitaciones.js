@@ -5,9 +5,14 @@
 // resultado y competidores. En un municipio puede haber muchas, y se
 // repiten todos los años.
 
-// Lista cerrada: si cada uno escribe el rubro a mano, los totales se
-// parten en variantes y dejan de servir.
+// La lista de rubros es una sola para todo el sistema: la de Gestión (tabla `rubros`),
+// que llega con el estado. Estos seis son los nombres de la lista anterior y solo
+// se usan si el servidor todavía no mandó la lista.
 const RUBROS_LICITACION = ['Alimentos', 'SAE', 'Colonias', 'Navideños', 'Electrodomésticos', 'Suministros'];
+function rubrosDisponibles() {
+    const lista = (state.rubros || []).map(r => r.nombre);
+    return lista.length ? lista : RUBROS_LICITACION;
+}
 
 const ESTADOS_LICITACION = [
     { id: 'oportunidad',    texto: 'Oportunidad',    ayuda: 'La vimos, todavía no hicimos nada' },
@@ -75,7 +80,9 @@ const licitaciones = {
             const socs = l.sociedades
                 .map(sid => (state.clientes.find(c => c.id === sid) || {}))
                 .filter(s => s.nombre);
-            const esUte = socs.length > 1;
+            // Dos sociedades pueden ir juntas (UTE) o cada una con su oferta
+            const separadas = socs.length > 1 && l.presentacion === 'separado';
+            const esUte = socs.length > 1 && !separadas;
             return `
                 <div class="lic-card" data-id="${escapeHtml(l.id)}">
                     <div class="lic-top">
@@ -86,7 +93,7 @@ const licitaciones = {
                     <div class="lic-chips">
                         ${l.rubro ? `<span class="lic-rubro">${escapeHtml(l.rubro)}</span>` : ''}
                         ${socs.map(s => `<span class="lic-soc"><span class="tabla-punto" style="background:${s.color}"></span>${escapeHtml(s.nombre)}</span>`).join('')}
-                        ${esUte ? '<span class="lic-ute">UTE</span>' : ''}
+                        ${esUte ? '<span class="lic-ute">UTE</span>' : ''}${separadas ? '<span class="lic-ute">Por separado</span>' : ''}
                         ${!socs.length ? '<span class="lic-sin-empresa">Falta definir la empresa</span>' : ''}
                         ${l.fechaPliego ? `<span class="meta-chip">Pliego ${fechaLegible(l.fechaPliego)}</span>` : ''}
                         ${l.fechaMuestras ? `<span class="meta-chip">Muestras ${fechaLegible(l.fechaMuestras)}</span>` : ''}
@@ -137,9 +144,13 @@ const licitaciones = {
 
         // Rubros
         const selRubro = document.getElementById('licRubro');
+        // Si la licitación tiene un rubro de la lista anterior, se conserva como opción: guardar no lo borra
+        const rubros = rubrosDisponibles();
+        const actual = (l && l.rubro) || '';
         selRubro.innerHTML = '<option value="">Sin definir</option>' +
-            RUBROS_LICITACION.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
-        selRubro.value = (l && l.rubro) || '';
+            rubros.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('') +
+            (actual && !rubros.includes(actual) ? `<option value="${escapeHtml(actual)}">${escapeHtml(actual)} (lista anterior)</option>` : '');
+        selRubro.value = actual;
 
         const v = (campo, valor) => { document.getElementById(campo).value = valor || ''; };
         v('licExpediente', l && l.expediente);
@@ -150,9 +161,9 @@ const licitaciones = {
         v('licFechaPublicacion', l && l.fechaPublicacion);
         v('licFechaApertura', l && l.fechaApertura);
         v('licFechaResultado', l && l.fechaResultado);
-        v('licPresupuesto', l && l.montoPresupuesto !== null && l.montoPresupuesto !== undefined ? Number(l.montoPresupuesto).toLocaleString('es-AR', { maximumFractionDigits: 0 }) : '');
-        v('licOfertado', l && l.montoOfertado !== null && l.montoOfertado !== undefined ? Number(l.montoOfertado).toLocaleString('es-AR', { maximumFractionDigits: 0 }) : '');
-        v('licAdjudicado', l && l.montoAdjudicado !== null && l.montoAdjudicado !== undefined ? Number(l.montoAdjudicado).toLocaleString('es-AR', { maximumFractionDigits: 0 }) : '');
+        v('licPresupuesto', l && l.montoPresupuesto !== null && l.montoPresupuesto !== undefined ? Number(l.montoPresupuesto).toLocaleString('es-AR', { maximumFractionDigits: 2 }) : '');
+        v('licOfertado', l && l.montoOfertado !== null && l.montoOfertado !== undefined ? Number(l.montoOfertado).toLocaleString('es-AR', { maximumFractionDigits: 2 }) : '');
+        v('licAdjudicado', l && l.montoAdjudicado !== null && l.montoAdjudicado !== undefined ? Number(l.montoAdjudicado).toLocaleString('es-AR', { maximumFractionDigits: 2 }) : '');
         v('licPlazo', l && l.plazoMeses);
         v('licNotas', l && l.notas);
 
@@ -175,7 +186,7 @@ const licitaciones = {
         cont.innerHTML = this.competidoresTemp.map((c, idx) => `
             <div class="comp-fila" data-idx="${idx}">
                 <input type="text" class="comp-nombre" value="${escapeHtml(c.nombre || '')}" placeholder="Nombre del competidor">
-                <input type="text" class="comp-monto" value="${c.montoOfertado !== null && c.montoOfertado !== undefined ? Number(c.montoOfertado).toLocaleString('es-AR', { maximumFractionDigits: 0 }) : ''}" placeholder="Cuánto ofertó" inputmode="numeric">
+                <input type="text" class="comp-monto" value="${c.montoOfertado !== null && c.montoOfertado !== undefined ? Number(c.montoOfertado).toLocaleString('es-AR', { maximumFractionDigits: 2 }) : ''}" placeholder="Cuánto ofertó" inputmode="numeric">
                 <select class="comp-resultado">
                     <option value="participo" ${c.resultado === 'participo' ? 'selected' : ''}>Participó</option>
                     <option value="gano" ${c.resultado === 'gano' ? 'selected' : ''}>Ganó</option>
@@ -189,6 +200,7 @@ const licitaciones = {
                     <option value="Depósito" ${c.tipoGarantia === 'Depósito' ? 'selected' : ''}>Depósito</option>
                     <option value="Otra" ${c.tipoGarantia === 'Otra' ? 'selected' : ''}>Otra</option>
                 </select>
+                <input type="text" class="comp-garantia-monto" value="${c.montoGarantia !== null && c.montoGarantia !== undefined ? Number(c.montoGarantia).toLocaleString('es-AR', { maximumFractionDigits: 2 }) : ''}" placeholder="Monto de la garantía" inputmode="decimal">
                 <input type="text" class="comp-zonas" value="${escapeHtml(c.zonas || '')}" placeholder="Zonas o renglones a los que se presentó">
             </div>
         `).join('') || '<div class="comp-vacio">Sin competidores cargados</div>';
@@ -196,6 +208,7 @@ const licitaciones = {
         cont.querySelectorAll('.comp-quitar').forEach(b => {
             b.addEventListener('click', (e) => {
                 this.leerCompetidoresDelFormulario();
+                this.competidoresTemp = this.competidoresTemp.map(c => this.competidorLeido(c));
                 this.competidoresTemp.splice(Number(e.target.closest('.comp-fila').dataset.idx), 1);
                 this.renderCompetidores();
             });
@@ -207,17 +220,27 @@ const licitaciones = {
         this.competidoresTemp = Array.from(filas).map((f, idx) => ({
             id: this.competidoresTemp[idx] ? this.competidoresTemp[idx].id : undefined,
             nombre: f.querySelector('.comp-nombre').value.trim(),
-            montoOfertado: parseMonto(f.querySelector('.comp-monto').value),
+            // Se manda el texto tal cual: el servidor lo lee con el mismo lector y avisa si no se entiende
+            montoOfertado: f.querySelector('.comp-monto').value.trim(),
             resultado: f.querySelector('.comp-resultado').value,
             tipoGarantia: f.querySelector('.comp-garantia').value,
+            montoGarantia: f.querySelector('.comp-garantia-monto').value.trim(),
             zonas: f.querySelector('.comp-zonas').value.trim(),
             notas: ''
         })).filter(c => c.nombre);
     },
 
+    // Para volver a dibujar la fila: los importes escritos pasan a número (si no se entienden quedan vacíos acá;
+    // al guardar se manda el texto y el servidor avisa)
+    competidorLeido(c) {
+        const n = (v) => { const x = typeof v === 'string' ? leerNumero(v) : v; return x === null || x === undefined || Number.isNaN(x) ? null : x; };
+        return { ...c, montoOfertado: n(c.montoOfertado), montoGarantia: n(c.montoGarantia) };
+    },
+
     agregarCompetidor() {
         this.leerCompetidoresDelFormulario();
-        this.competidoresTemp.push({ nombre: '', montoOfertado: null, resultado: 'participo', tipoGarantia: '', zonas: '', notas: '' });
+        this.competidoresTemp = this.competidoresTemp.map(c => this.competidorLeido(c));
+        this.competidoresTemp.push({ nombre: '', montoOfertado: null, montoGarantia: null, resultado: 'participo', tipoGarantia: '', zonas: '', notas: '' });
         this.renderCompetidores();
         const ultimo = document.querySelector('#licCompetidores .comp-fila:last-child .comp-nombre');
         if (ultimo) ultimo.focus();
@@ -247,19 +270,37 @@ const licitaciones = {
             fechaPublicacion: document.getElementById('licFechaPublicacion').value,
             fechaApertura: document.getElementById('licFechaApertura').value,
             fechaResultado: document.getElementById('licFechaResultado').value,
-            montoPresupuesto: parseMonto(document.getElementById('licPresupuesto').value),
-            montoOfertado: parseMonto(document.getElementById('licOfertado').value),
-            montoAdjudicado: parseMonto(document.getElementById('licAdjudicado').value),
+            montoPresupuesto: document.getElementById('licPresupuesto').value.trim(),
+            montoOfertado: document.getElementById('licOfertado').value.trim(),
+            montoAdjudicado: document.getElementById('licAdjudicado').value.trim(),
             plazoMeses: document.getElementById('licPlazo').value ? Number(document.getElementById('licPlazo').value) : null,
             notas: document.getElementById('licNotas').value.trim(),
             competidores: this.competidoresTemp
         };
 
+        // Los importes se revisan antes de mandar, con el mismo lector que usa el servidor
+        const revisar = [[cuerpo.montoPresupuesto, 'El presupuesto oficial'], [cuerpo.montoOfertado, 'Lo que ofertamos'], [cuerpo.montoAdjudicado, 'Lo adjudicado']];
+        cuerpo.competidores.forEach(c => { revisar.push([c.montoOfertado, 'La oferta de ' + c.nombre]); revisar.push([c.montoGarantia, 'La garantía de ' + c.nombre]); });
+        for (const [valor, nombre] of revisar) {
+            const r = leerImporte(valor, nombre);
+            if (r.error) { toast(r.error, 'error'); return; }
+        }
+        // Ganada antes de la apertura casi siempre es un error de dedo
+        if (cuerpo.estadoProceso === 'ganada' && (!existente || existente.estadoProceso !== 'ganada') && cuerpo.fechaApertura
+            && cuerpo.fechaApertura > new Date().toLocaleDateString('en-CA')
+            && !confirm(`La apertura es el ${fechaLegible(cuerpo.fechaApertura)} y todavía no pasó. ¿Seguro que ya está ganada?`)) return;
+
         try {
             await api.guardarLicitacion(cuerpo);
         } catch (err) {
-            toast('No se pudo guardar: ' + err.message, 'error');
-            return;
+            // La misma acta ya está cargada: se avisa y solo se carga otra vez si la persona lo confirma
+            if (err.repetidaId && confirm(err.message + '\n\n¿Cargarla igual?')) {
+                try { await api.guardarLicitacion({ ...cuerpo, confirmarRepetida: true }); }
+                catch (e2) { toast('No se pudo guardar: ' + e2.message, 'error'); return; }
+            } else {
+                toast(err.repetidaId ? 'No se cargó: ya estaba' : 'No se pudo guardar: ' + err.message, 'error');
+                return;
+            }
         }
 
         await this.cargar();

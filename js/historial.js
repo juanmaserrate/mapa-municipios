@@ -9,6 +9,8 @@ const historial = {
     cargando: false,
     filtroQuien: '',
     filtroAccion: '',
+    filtroTipo: '',
+    error: null,
 
     async cargar() {
         if (!modoServidor) {
@@ -18,10 +20,13 @@ const historial = {
         }
         this.cargando = true;
         this.render();
+        this.error = null;
         try {
             this.filas = await api.historial(500);
         } catch (e) {
+            // Un error no es "no hay cambios": se muestra como error, con el motivo
             this.filas = [];
+            this.error = e.message;
             toast('No se pudo leer el historial: ' + e.message, 'error');
         } finally {
             this.cargando = false;
@@ -32,13 +37,36 @@ const historial = {
     filtradas() {
         return this.filas.filter(f => {
             if (this.filtroQuien && f.quien !== this.filtroQuien) return false;
-            if (this.filtroAccion && f.accion !== this.filtroAccion) return false;
+            if (this.filtroAccion && this.grupoAccion(f.accion) !== this.filtroAccion) return false;
+            if (this.filtroTipo && f.entidad !== this.filtroTipo) return false;
             return true;
         });
     },
 
+    // Todas las acciones, en castellano
     textoAccion(a) {
-        return ({ guardar: 'Guardó', borrar: 'Eliminó', importar: 'Subió datos' })[a] || a;
+        return ({ guardar: 'Guardó', crear: 'Cargó', editar: 'Cambió', borrar: 'Eliminó', importar: 'Subió datos',
+            unir: 'Unió', vaciar: 'Vació' })[a] || 'Cambió';
+    },
+    grupoAccion(a) {
+        return a === 'borrar' || a === 'vaciar' ? 'borrar' : a === 'importar' ? 'importar' : 'guardar';
+    },
+
+    TIPOS: { inscripcion: 'alta de proveedor', licitacion: 'licitación', contrato: 'contrato', cotizacion: 'cotización',
+        pliego: 'pliego', oportunidad: 'aviso del radar', sociedad: 'sociedad', registro: 'registro de proveedores', mapa: 'mapa' },
+    // "la inscripción", "el contrato"…
+    conArticulo(entidad) {
+        const n = this.TIPOS[entidad] || 'registro';
+        return (['inscripcion', 'licitacion', 'cotizacion', 'sociedad'].includes(entidad) ? 'la ' : 'el ') + n;
+    },
+    ESTADOS: { 'en-ejecucion': 'En ejecución', 'por-iniciar': 'Por iniciar', terminado: 'Terminado', rescindido: 'Rescindido',
+        borrador: 'Borrador', presentada: 'Presentada', ganada: 'Ganada', perdida: 'Perdida', oportunidad: 'Oportunidad',
+        'en-preparacion': 'En preparación', 'en-evaluacion': 'En evaluación', desierta: 'Desierta', desistida: 'Desistida',
+        'a-clasificar': 'A clasificar', nueva: 'Nueva', interesa: 'Interesa', descartada: 'Descartada', 'en-carrera': 'En carrera',
+        vigente: 'Vigente', 'en-tramite': 'En trámite', 'sin-alta': 'Sin alta' },
+    estadoEnCastellano(e) {
+        if (['inscripto', 'no-inscripto'].includes(e)) return textoEstado(e);
+        return this.ESTADOS[e] || textoEstado(e);
     },
 
     // Qué cambió en concreto, en castellano
@@ -47,18 +75,38 @@ const historial = {
             const n = f.despues && f.despues.subidas;
             return n ? `${n} inscripciones subidas desde un navegador` : 'Datos subidos desde un navegador';
         }
+        const corto = (t) => { t = String(t || ''); return t.slice(0, 70) + (t.length > 70 ? '…' : ''); };
         if (f.accion === 'borrar') {
-            return 'Se eliminó la inscripción';
+            const a = f.antes || {};
+            const que = a.objeto || a.titulo || '';
+            const art = this.conArticulo(f.entidad);
+            return `Se eliminó ${art}` + (que ? ': ' + corto(que) : '');
+        }
+        if (f.accion === 'vaciar') return 'Se vaciaron los datos de prueba';
+        if (f.accion === 'unir') {
+            return 'Aviso repetido unido a otro del mismo proceso' + (f.antes && f.antes.objeto ? ': ' + corto(f.antes.objeto) : '');
         }
         if (!f.despues) return '';
 
         const partes = [];
         const d = f.despues;
-        if (d.estado) partes.push(textoEstado(d.estado));
+        if (f.entidad !== 'inscripcion') {
+            const que = d.objeto || d.titulo || d.razonSocial || '';
+            partes.push(this.conArticulo(f.entidad).replace(/^./, c => c.toUpperCase()) + (que ? ': ' + corto(que) : ''));
+            if (d.registro) partes.push(({ pba: 'Registro de Proveedores PBA', sicopro: 'SICOPRO (Nación)', bac: 'BAC (CABA)' })[d.registro] || d.registro);
+        }
+        const estado = d.estadoProceso || d.estadoReal || d.estado;
+        const estadoAntes = f.antes && (f.antes.estadoProceso || f.antes.estado_proceso || f.antes.estadoReal || f.antes.estado);
+        if (estado && estadoAntes && estadoAntes !== estado) partes.push(this.estadoEnCastellano(estadoAntes) + ' → ' + this.estadoEnCastellano(estado));
+        else if (estado) partes.push(this.estadoEnCastellano(estado));
+        if (d.desde === 'radar') partes.push('desde el radar');
+        if (d.desde === 'cotizacion') partes.push('por la cotización');
+        if (d.total) partes.push(formatMonto(Number(d.total)));
+        if (d.montoTotal) partes.push(formatMonto(Number(d.montoTotal)));
         if (d.fechaVto) partes.push('vence ' + fechaLegible(d.fechaVto));
         else if (d.sinVto) partes.push('sin vencimiento');
         if (d.monto !== null && d.monto !== undefined && d.monto !== '') partes.push(formatMonto(Number(d.monto)));
-        if (d.notas) partes.push('«' + String(d.notas).slice(0, 60) + (String(d.notas).length > 60 ? '…' : '') + '»');
+        if (d.notas && f.entidad === 'inscripcion') partes.push('«' + String(d.notas).slice(0, 60) + (String(d.notas).length > 60 ? '…' : '') + '»');
         return partes.join(' · ');
     },
 
@@ -87,6 +135,13 @@ const historial = {
             return;
         }
 
+        if (this.error) {
+            document.getElementById('historialResumen').textContent = 'No se pudo leer';
+            cont.innerHTML = `<div class="empty-state hist-error"><strong>No se pudo leer el historial.</strong><br>${escapeHtml(this.error)}<br><button class="btn-secondary" id="histReintentar">Volver a intentar</button></div>`;
+            document.getElementById('histReintentar').addEventListener('click', () => this.cargar());
+            return;
+        }
+
         this.renderFiltros();
 
         const filas = this.filtradas();
@@ -94,7 +149,9 @@ const historial = {
             `${filas.length} ${filas.length === 1 ? 'cambio' : 'cambios'}`;
 
         if (!filas.length) {
-            cont.innerHTML = '<div class="empty-state">Todavía no hay cambios registrados.</div>';
+            cont.innerHTML = this.filas.length
+                ? '<div class="empty-state">Ningún cambio coincide con esos filtros.</div>'
+                : '<div class="empty-state">Todavía no hay cambios registrados.</div>';
             return;
         }
 
@@ -109,7 +166,7 @@ const historial = {
             <div class="hist-dia">
                 <div class="hist-dia-titulo">${fechaLegible(dia)}</div>
                 ${porDia[dia].map(f => `
-                    <div class="hist-item ${f.accion}">
+                    <div class="hist-item ${this.grupoAccion(f.accion)}">
                         <span class="hist-inicial">${escapeHtml((f.quien || '?').trim().charAt(0).toUpperCase())}</span>
                         <div class="hist-cuerpo">
                             <div class="hist-linea">
@@ -139,11 +196,19 @@ const historial = {
             </select>
             <select id="histAccion">
                 <option value="">Todo tipo de cambio</option>
-                <option value="guardar" ${this.filtroAccion === 'guardar' ? 'selected' : ''}>Solo guardados</option>
+                <option value="guardar" ${this.filtroAccion === 'guardar' ? 'selected' : ''}>Solo cargas y cambios</option>
                 <option value="borrar" ${this.filtroAccion === 'borrar' ? 'selected' : ''}>Solo eliminados</option>
                 <option value="importar" ${this.filtroAccion === 'importar' ? 'selected' : ''}>Solo subidas de datos</option>
             </select>
+            <select id="histTipo">
+                <option value="">Todo</option>
+                ${[...new Set(this.filas.map(f => f.entidad))].filter(Boolean).sort().map(t => `<option value="${escapeHtml(t)}" ${this.filtroTipo === t ? 'selected' : ''}>${escapeHtml((this.TIPOS[t] || t).replace(/^./, c => c.toUpperCase()))}</option>`).join('')}
+            </select>
         `;
+        document.getElementById('histTipo').addEventListener('change', (e) => {
+            this.filtroTipo = e.target.value;
+            this.render();
+        });
         document.getElementById('histQuien').addEventListener('change', (e) => {
             this.filtroQuien = e.target.value;
             this.render();
@@ -164,12 +229,13 @@ const historial = {
             return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
         };
 
-        const lineas = ['Fecha y hora;Quién;Qué hizo;Municipio;Sociedad;Detalle'];
+        const lineas = ['Fecha y hora;Quién;Qué hizo;Tipo;Municipio;Sociedad;Detalle'];
         filas.forEach(f => {
             lineas.push([
                 campo(this.fechaHora(f.fecha)),
                 campo(f.quien),
                 campo(this.textoAccion(f.accion)),
+                campo(this.TIPOS[f.entidad] || f.entidad || ''),
                 campo(f.municipio || ''),
                 campo(f.sociedad || ''),
                 campo(this.resumenCambio(f))

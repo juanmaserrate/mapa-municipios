@@ -32,7 +32,10 @@ const api = {
         } catch (e) {
             throw new Error('El servidor respondió algo que no se entiende');
         }
-        if (!res.ok) throw new Error(datos.error || 'Error ' + res.status);
+        if (!res.ok) {
+            // El error lleva también los datos que mandó el servidor (por ejemplo, cuál es el alta que ya existe)
+            throw Object.assign(new Error(datos.error || 'Error ' + res.status), datos, { status: res.status });
+        }
         return datos;
     },
 

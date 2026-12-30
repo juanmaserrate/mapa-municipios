@@ -73,12 +73,23 @@ const tablero = {
                     ${this.tarjeta('Adjudicado ganado', formatMonto(p.ganado), 'Contratos que ya son nuestros', 'ganado')}
                     ${this.tarjeta('Comprometido por mes', formatMonto(p.comprometidoPorMes),
                         p.ganadasSinPlazo ? `${p.ganadasSinPlazo} ganada${p.ganadasSinPlazo > 1 ? 's' : ''} sin plazo cargado` : 'Adjudicado dividido el plazo', 'mes')}
-                    ${this.tarjeta('Perdido', formatMonto(p.perdido), 'Lo que ofertamos y se llevó otro', 'perdido')}
+                    ${this.tarjeta('Perdido', formatMonto(p.perdido),
+                        p.noAdjudicado ? `Incluye ${formatMonto(p.noAdjudicado)} ofertados y no adjudicados en las ganadas` : 'Lo que ofertamos y se llevó otro', 'perdido')}
                 </div>
                 ${desvio !== null ? `
                     <div class="tb-nota">
                         Ofertamos en promedio un <strong>${Math.abs(desvio)}% ${desvio < 0 ? 'por debajo' : 'por encima'}</strong>
                         del presupuesto oficial${desvio < 0 ? '' : ' — conviene mirarlo'}.
+                    </div>` : ''}
+                ${(d.altasVencidas || []).length ? `
+                    <div class="tb-alerta">
+                        <strong>${d.altasVencidas.length} alta${d.altasVencidas.length > 1 ? 's' : ''} vencida${d.altasVencidas.length > 1 ? 's' : ''}</strong>:
+                        ${d.altasVencidas.slice(0, 6).map(a => `${escapeHtml(a.municipio)} (${escapeHtml(a.sociedad)}, venció el ${fechaLegible(a.fechaVto)})`).join(' · ')}${d.altasVencidas.length > 6 ? ` y ${d.altasVencidas.length - 6} más` : ''}.
+                        No cuentan como inscriptas: ahí hoy no se puede ofertar.
+                    </div>` : ''}
+                ${d.altasSinFecha ? `
+                    <div class="tb-nota">
+                        <strong>${d.altasSinFecha} alta${d.altasSinFecha > 1 ? 's' : ''} sin fecha de vencimiento</strong> cargada: el sistema no puede avisar cuando venzan.
                     </div>` : ''}
                 ${d.vencenConPlata.cantidad ? `
                     <div class="tb-alerta">
@@ -153,7 +164,7 @@ const tablero = {
                                 <td class="col-dias">${s.tasaExito === null ? '—' : `<span class="tb-tasa ${s.tasaExito >= 50 ? 'buena' : 'floja'}">${s.tasaExito}%</span>`}</td>
                                 <td class="col-monto">${s.ofertado ? formatMonto(s.ofertado) : '—'}</td>
                                 <td class="col-monto">${s.ganado ? formatMonto(s.ganado) : '—'}</td>
-                                <td class="col-dias">${cob[s.nombre] ? `${cob[s.nombre].inscripta} de ${cob[s.nombre].total}` : '—'}</td>
+                                <td class="col-dias">${cob[s.nombre] ? `${cob[s.nombre].inscripta} de ${cob[s.nombre].total}${cob[s.nombre].vencida ? ` <span class="tb-tasa floja" title="Altas vencidas: no cuentan como inscriptas">${cob[s.nombre].vencida} vencida${cob[s.nombre].vencida > 1 ? 's' : ''}</span>` : ''}` : '—'}</td>
                             </tr>`).join('')}
                     </tbody>
                 </table>
@@ -184,7 +195,7 @@ const tablero = {
                         ${d.exito.tasa !== null ? `
                             <div class="tb-dato">
                                 <strong>${d.exito.tasa}%</strong>
-                                <span>de las resueltas las ganamos (${d.exito.ganadas} de ${d.exito.resueltas})</span>
+                                <span>de las resueltas las ganamos (${d.exito.ganadas} de ${d.exito.resueltas})${d.plata.ganadasParciales ? `. Ojo: en ${d.plata.ganadasParciales} nos adjudicaron menos de lo ofertado` : ''}</span>
                             </div>` : ''}
                         ${d.diasHastaResultado ? `
                             <div class="tb-dato">

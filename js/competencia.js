@@ -5,8 +5,11 @@
 // Los datos salen de las actas de apertura cargadas en cada licitación.
 
 // Todo lo que pasó en un municipio: qué ofertamos y quién más se presentó.
-// Los nombres se agrupan igual que en el servidor: minúscula y sin espacios
-// de más, mostrando el nombre como fue cargado.
+// Los nombres se agrupan igual que en el servidor: sin mayúsculas, acentos,
+// puntos ni espacios ("TUX S.A" = "TUX SA"), mostrando el nombre como fue cargado.
+function claveEmpresa(nombre) {
+    return String(nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '');
+}
 function historiaDeMunicipio(lista, municipioId) {
     const fechaDe = (l) => l.fechaApertura || '';
     const ofertas = lista
@@ -15,7 +18,7 @@ function historiaDeMunicipio(lista, municipioId) {
 
     const porNombre = {};
     ofertas.forEach(l => (l.competidores || []).forEach(c => {
-        const clave = String(c.nombre || '').trim().toLowerCase();
+        const clave = claveEmpresa(c.nombre);
         if (!clave) return;
         // Las ofertas vienen de la más nueva a la más vieja: la primera es la última
         const p = porNombre[clave] || (porNombre[clave] = {
@@ -253,6 +256,8 @@ const competencia = {
                         <th data-col="municipios">Municipios${flecha('municipios')}</th>
                         <th data-col="promedio">Oferta promedio${flecha('promedio')}</th>
                         <th data-col="desvio">Contra nosotros${flecha('desvio')}</th>
+                        <th data-col="garantias">Garantía que presenta${flecha('garantias')}</th>
+                        <th data-col="zonas">Zonas o renglones${flecha('zonas')}</th>
                         <th data-col="ultimaVez">Última vez${flecha('ultimaVez')}</th>
                     </tr></thead>
                     <tbody>
@@ -264,6 +269,8 @@ const competencia = {
                                 <td class="col-dias">${c.municipios}</td>
                                 <td class="col-monto">${c.promedio ? formatMonto(c.promedio) : '—'}</td>
                                 <td class="col-dias">${this.celdaDesvio(c.desvio)}</td>
+                                <td>${c.garantias ? escapeHtml(c.garantias) : '—'}${c.garantiaPromedio ? `<br><small>${formatMonto(c.garantiaPromedio)} en promedio</small>` : ''}</td>
+                                <td>${c.zonas ? escapeHtml(c.zonas) : '—'}</td>
                                 <td class="col-fecha">${c.ultimaVez ? fechaLegible(c.ultimaVez) : '—'}</td>
                             </tr>`).join('')}
                     </tbody>
@@ -289,7 +296,7 @@ const competencia = {
 
     // ---------- Cómo nos fue contra cada uno ----------
     bloqueCaraACara(d) {
-        const filas = d.caraACara.filter(c => c.ganamos || c.perdimos);
+        const filas = d.caraACara.filter(c => c.ganamos || c.perdimos || c.compartidas);
         if (!filas.length) return '';
 
         return `
@@ -313,6 +320,7 @@ const competencia = {
                                 </div>
                                 <div class="comp-duelo-pie">
                                     ganamos ${c.ganamos} de ${resueltas}
+                                    ${c.compartidas ? ` · ${c.compartidas} compartida${c.compartidas > 1 ? 's' : ''} (ganamos los dos, por zonas o renglones)` : ''}
                                     ${c.sinResolver ? ` · ${c.sinResolver} sin resolver` : ''}
                                 </div>
                             </div>`;
@@ -361,17 +369,18 @@ const competencia = {
         const num = (n) => (n === null || n === undefined) ? '' : String(n).replace('.', ',');
 
         const L = [];
-        L.push('COMPETIDORES;Se presento;Gano;Municipios;Oferta promedio;Minima;Maxima;% contra nosotros;Ultima vez;Donde');
+        L.push('COMPETIDORES;Se presento;Gano;Municipios;Oferta promedio;Minima;Maxima;% contra nosotros;Ultima vez;Donde;Garantia;Garantia promedio;Zonas o renglones');
         this.ordenar(d.competidores).forEach(c => {
             L.push([campo(c.nombre), c.veces, c.gano, c.municipios, num(c.promedio),
                     num(c.minimo), num(c.maximo), num(c.desvio),
-                    campo(c.ultimaVez ? fechaLegible(c.ultimaVez) : ''), campo(c.donde)].join(';'));
+                    campo(c.ultimaVez ? fechaLegible(c.ultimaVez) : ''), campo(c.donde),
+                    campo(c.garantias), num(c.garantiaPromedio), campo(c.zonas)].join(';'));
         });
         L.push('');
 
         if (d.caraACara.length) {
-            L.push('CARA A CARA;Ganamos;Perdimos;Sin resolver');
-            d.caraACara.forEach(c => L.push([campo(c.nombre), c.ganamos, c.perdimos, c.sinResolver].join(';')));
+            L.push('CARA A CARA;Ganamos;Perdimos;Compartidas;Sin resolver');
+            d.caraACara.forEach(c => L.push([campo(c.nombre), c.ganamos, c.perdimos, c.compartidas || 0, c.sinResolver].join(';')));
             L.push('');
         }
 

@@ -1122,3 +1122,9 @@ input, textarea, select { font-family: inherit; }
 .leaflet-zoom-anim .partido-label { opacity: 0; }
 
 /* Responsive */
+
+/* Alta vencida: figura cargada pero hoy no deja presentarse */
+.status-badge.vencida {
+    color: #dc2626;
+    background: rgba(220, 38, 38, 0.12);
+}

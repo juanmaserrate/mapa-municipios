@@ -360,3 +360,7 @@
         margin-top: 8px;
     }
 }
+
+/* Altas inscriptas sin fecha de vencimiento cargada */
+.vto-chip.sin-fecha::before { background: #64748b; }
+.vto-chip.sin-fecha.active { border-color: #64748b; background: rgba(100, 116, 139, 0.12); }

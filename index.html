@@ -145,6 +145,10 @@
                         <span class="vto-label">Vence en 90 días</span>
                         <span class="count" id="count-vto-proximo">0</span>
                     </button>
+                    <button class="vto-chip sin-fecha" data-vto="sin-fecha" title="Altas inscriptas sin fecha de vencimiento cargada: el sistema no puede avisar cuando venzan">
+                        <span class="vto-label">Altas sin fecha</span>
+                        <span class="count" id="count-vto-sin-fecha">0</span>
+                    </button>
                 </div>
             </div>
 
@@ -448,7 +452,13 @@
                     <textarea id="fieldNotas" rows="3" placeholder="Notas del área comercial..."></textarea>
                 </div>
 
-                <div class="form-group">
+                <div class="form-group" id="grupoEnlace">
+                    <label>Enlace a la constancia</label>
+                    <input type="url" id="fieldEnlace" placeholder="https://… (Drive, OneDrive o la página del municipio)">
+                    <span class="hint">Subí la constancia a la carpeta compartida y pegá acá el enlace.</span>
+                </div>
+
+                <div class="form-group" id="grupoArchivos">
                     <label>Archivos adjuntos</label>
                     <div class="files-area">
                         <div class="files-list" id="filesList"></div>
@@ -792,6 +802,7 @@
     <div class="toast-container" id="toastContainer"></div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="js/numeros.js"></script>
     <script src="js/api.js"></script>
     <script src="js/municipios.js"></script>
     <script src="js/data.js"></script>

@@ -48,6 +48,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         state.clientes = datos.clientes || [];
         state.inscripciones = (datos.inscripciones || []).map(normalizarInscripcion);
         state.perfiles = datos.perfiles || [];
+        state.rubros = datos.rubros || [];
         state.filtros.clientes = state.clientes.map(c => c.id);
         await licitaciones.cargar();
         guardarCacheLocal();
@@ -127,6 +128,7 @@ async function recargarDesdeServidor() {
     state.clientes = datos.clientes || [];
     state.inscripciones = (datos.inscripciones || []).map(normalizarInscripcion);
     state.perfiles = datos.perfiles || [];
+    state.rubros = datos.rubros || [];
     state.filtros.clientes = state.filtros.clientes.filter(id => state.clientes.some(c => c.id === id));
     state.clientes.forEach(c => { if (!state.filtros.clientes.includes(c.id)) state.filtros.clientes.push(c.id); });
     await licitaciones.cargar();
@@ -647,6 +649,19 @@ function nivelVto(i) {
     return 'vigente';
 }
 
+// Un alta inscripta con el vencimiento pasado no deja presentarse: es "Vencida", no "Inscripta"
+function altaVencida(i) {
+    return i.estado === 'inscripto' && nivelVto(i) === 'vencido';
+}
+// Inscripta pero sin saber hasta cuándo: el sistema no puede avisar que vence
+function altaSinFecha(i) {
+    return i.estado === 'inscripto' && !i.fechaVto && !i.sinVto;
+}
+// El estado que se muestra: el cargado, salvo que el alta esté vencida
+function estadoVisible(i) {
+    return altaVencida(i) ? 'vencida' : i.estado;
+}
+
 function textoVto(i) {
     const dias = diasHastaVto(i);
     if (dias === null) return i.sinVto ? 'Sin vencimiento' : 'Sin fecha';
@@ -671,6 +686,8 @@ function sumarUnAnio(iso) {
 
 function parseMonto(txt) {
     if (txt === null || txt === undefined) return null;
+    // El lector de números es uno solo para todo el sistema (js/numeros.js)
+    if (typeof leerNumero === 'function') { const n = leerNumero(txt); return Number.isNaN(n) ? null : n; }
     const limpio = String(txt).replace(/[^0-9,.-]/g, '').replace(/\./g, '').replace(',', '.');
     if (limpio === '') return null;
     const n = parseFloat(limpio);
@@ -782,7 +799,9 @@ function inscripcionesDelPartido(municipioId) {
 function inscripcionPasaFiltros(i) {
     if (!state.filtros.estados.includes(i.estado)) return false;
     if (!state.filtros.clientes.includes(i.clienteId)) return false;
-    if (state.filtros.vto) {
+    if (state.filtros.vto === 'sin-fecha') {
+        if (!altaSinFecha(i)) return false;
+    } else if (state.filtros.vto) {
         const n = nivelVto(i);
         if (state.filtros.vto === 'vencido' && n !== 'vencido') return false;
         if (state.filtros.vto === 'critico' && !(n === 'vencido' || n === 'critico')) return false;
@@ -827,11 +846,15 @@ function estiloPartido(feature, hover) {
         }
     } else {
         const inscripciones = inscripcionesDelPartido(municipioId);
-        const estados = inscripciones.map(i => i.estado);
+        const estados = inscripciones.map(estadoVisible);
 
-        // Prioridad: inscripto > en proceso > próximos > vacío
+        // Prioridad: inscripto vigente > vencida > en proceso > próximos > vacío.
+        // Un municipio donde lo único que hay es un alta vencida se pinta de rojo: ahí hoy no se puede ofertar.
         if (estados.includes('inscripto')) {
             fillColor = '#10b981';
+            fillOpacity = hover ? 0.6 : 0.42;
+        } else if (estados.includes('vencida')) {
+            fillColor = '#dc2626';
             fillOpacity = hover ? 0.6 : 0.42;
         } else if (estados.includes('por-iniciar')) {
             fillColor = '#f59e0b';
@@ -948,6 +971,7 @@ function renderLeyendaColores() {
           ]
         : [
             ['#10b981', 'Inscripto'],
+            ['#dc2626', 'Vencida'],
             ['#f59e0b', 'En proceso'],
             ['#3b82f6', 'Próximos']
           ];
@@ -1032,7 +1056,7 @@ function mostrarLeyendaPartido(municipioId, nombre) {
                 <div class="leyenda-item">
                     <span class="leyenda-color" style="background:${colorCli}"></span>
                     <span class="leyenda-cliente">${escapeHtml(nombreCli)}</span>
-                    <span class="status-badge ${i.estado}">${textoEstado(i.estado)}</span>
+                    <span class="status-badge ${estadoVisible(i)}">${textoEstado(estadoVisible(i))}</span>
                     ${chipVto}${chipMonto}
                     ${razon ? `<span class="leyenda-razon">${razon}</span>` : ''}
                 </div>
@@ -1078,6 +1102,7 @@ function crearLeyendaEl() {
 // lo que cambia es como se llaman en pantalla.
 function textoEstado(e) {
     if (e === 'inscripto') return 'Inscripto';
+    if (e === 'vencida') return 'Vencida';
     if (e === 'por-iniciar') return 'En proceso';
     if (e === 'no-inscripto') return 'Próximos';
     return e;
@@ -1150,6 +1175,7 @@ function renderRadarEnPanel(municipioId) {
                 ${o.listas.length ? `<span class="meta-chip radar-ok">Lista: ${escapeHtml(o.listas.map(nombre).join(', '))}</span>`
                     : ''}
                 ${o.enTramite.length ? `<span class="meta-chip">Alta en trámite: ${escapeHtml(o.enTramite.map(nombre).join(', '))}</span>` : ''}
+                ${(o.renovar || []).length ? `<span class="lic-sin-empresa">El alta vence antes de la apertura: ${escapeHtml(o.renovar.map(nombre).join(', '))}</span>` : ''}
                 ${!o.listas.length && o.sinAlta.length ? `<span class="lic-sin-empresa">Falta el alta: ${escapeHtml(o.sinAlta.map(nombre).join(', '))}</span>` : ''}
             </div>
         </a>`).join('') +
@@ -1171,6 +1197,9 @@ function renderMetaInscripcion(i) {
     } else if (i.fechaVto) {
         const clase = (nv && nv !== 'vigente') ? nv : 'vigente';
         partes.push(`<span class="vto-badge ${clase}">${fechaLegible(i.fechaVto)} · ${textoVto(i)}</span>`);
+    }
+    else if (altaSinFecha(i)) {
+        partes.push('<span class="vto-badge proximo" title="Sin esta fecha el sistema no puede avisar cuando venza">Falta la fecha de vencimiento</span>');
     }
     if (i.fechaAlta) partes.push(`<span class="meta-chip">Alta ${fechaLegible(i.fechaAlta)}</span>`);
     if (i.monto !== null && i.monto !== undefined && i.monto !== '') {
@@ -1201,11 +1230,12 @@ function renderInscripcionesList() {
             <div class="inscripcion-header">
                 <span class="inscripcion-color" style="background:${colorCli}"></span>
                 <span class="inscripcion-cliente">${escapeHtml(nombreCli)}</span>
-                <span class="status-badge ${i.estado}">
-                    <span class="status-dot"></span>${textoEstado(i.estado)}
+                <span class="status-badge ${estadoVisible(i)}">
+                    <span class="status-dot"></span>${textoEstado(estadoVisible(i))}
                 </span>
             </div>
             ${renderMetaInscripcion(i)}
+            ${/^https?:\/\//i.test(i.enlace || '') ? `<div class="inscripcion-archivos"><a href="${escapeHtml(i.enlace)}" target="_blank" rel="noopener">Ver la constancia ↗</a></div>` : ''}
             ${i.descripcion ? `<div class="inscripcion-desc"><strong>Razón:</strong> ${escapeHtml(i.descripcion)}</div>` : ''}
             ${i.notas ? `<div class="inscripcion-notas">${escapeHtml(i.notas)}</div>` : ''}
             ${i.archivos && i.archivos.length ? `<div class="inscripcion-archivos">📎 ${i.archivos.length} archivo${i.archivos.length>1?'s':''}</div>` : ''}
@@ -1239,6 +1269,7 @@ function abrirModalInscripcion(inscripcionId = null) {
         document.getElementById('fieldFechaVto').value = i.fechaVto || '';
         document.getElementById('fieldSinVto').checked = !!i.sinVto;
         document.getElementById('fieldMonto').value = (i.monto !== null && i.monto !== undefined && i.monto !== '') ? Number(i.monto).toLocaleString('es-AR', { maximumFractionDigits: 0 }) : '';
+        document.getElementById('fieldEnlace').value = i.enlace || '';
         state.archivosTemp = [...(i.archivos || [])];
         document.getElementById('btnDeleteInscripcion').style.display = '';
     } else {
@@ -1251,8 +1282,13 @@ function abrirModalInscripcion(inscripcionId = null) {
         document.getElementById('fieldFechaVto').value = '';
         document.getElementById('fieldSinVto').checked = false;
         document.getElementById('fieldMonto').value = '';
+        document.getElementById('fieldEnlace').value = '';
         document.getElementById('btnDeleteInscripcion').style.display = 'none';
     }
+    // Con servidor los archivos no se guardan (nunca viajaron): se deja el enlace a la constancia.
+    // Sin servidor (solo este navegador) se siguen pudiendo adjuntar.
+    document.getElementById('grupoArchivos').style.display = modoServidor ? 'none' : '';
+    document.getElementById('grupoEnlace').style.display = modoServidor ? '' : 'none';
     actualizarEstadoVtoUI();
     actualizarHintMonto();
     renderArchivos();
@@ -1279,6 +1315,9 @@ async function guardarInscripcion(e) {
     const fechaAlta = document.getElementById('fieldFechaAlta').value;
     const fechaVto = sinVto ? '' : document.getElementById('fieldFechaVto').value;
     const monto = parseMonto(document.getElementById('fieldMonto').value);
+    const enlace = document.getElementById('fieldEnlace').value.trim();
+    if (enlace && !/^https?:\/\//i.test(enlace)) { toast('El enlace tiene que empezar con http:// o https://', 'error'); return; }
+    if (fechaAlta && fechaVto && fechaVto < fechaAlta) { toast('El vencimiento no puede ser anterior a la fecha de alta', 'error'); return; }
 
     if (modoServidor) {
         const previa = state.editingInscripcionId
@@ -1289,11 +1328,18 @@ async function guardarInscripcion(e) {
             municipioId: previa ? previa.municipioId : state.selectedMunicipioId,
             clienteId,
             estado: estadoEl.value,
-            descripcion, notas, fechaAlta, fechaVto, sinVto, monto
+            descripcion, notas, fechaAlta, fechaVto, sinVto, monto, enlace
         };
         try {
             await api.guardarInscripcion(cuerpo);
         } catch (err) {
+            // Esa sociedad ya tiene un alta acá: no se pisa. Se abre la que existe para cambiarla.
+            if (err.existenteId) {
+                toast(err.message, 'error');
+                await recargarDesdeServidor();
+                if (state.inscripciones.some(x => x.id === err.existenteId)) abrirModalInscripcion(err.existenteId);
+                return;
+            }
             toast('No se pudo guardar: ' + err.message, 'error');
             return;
         }
@@ -1417,8 +1463,9 @@ function renderClientFilters() {
 }
 
 function actualizarContadores() {
+    // Las altas vencidas no cuentan como inscriptas: van al contador de vencidos
     const counts = { inscripto: 0, 'por-iniciar': 0, 'no-inscripto': 0 };
-    state.inscripciones.forEach(i => { if (counts[i.estado] !== undefined) counts[i.estado]++; });
+    state.inscripciones.forEach(i => { const e = estadoVisible(i); if (counts[e] !== undefined) counts[e]++; });
     document.getElementById('count-inscripto').textContent = counts.inscripto;
     document.getElementById('count-por-iniciar').textContent = counts['por-iniciar'];
     document.getElementById('count-no-inscripto').textContent = counts['no-inscripto'];
@@ -1435,6 +1482,9 @@ function actualizarContadoresVto() {
     document.getElementById('count-vto-vencido').textContent = vto.vencido;
     document.getElementById('count-vto-critico').textContent = vto.critico;
     document.getElementById('count-vto-proximo').textContent = vto.proximo;
+    vto['sin-fecha'] = state.inscripciones.filter(altaSinFecha).length;
+    const sinFecha = document.getElementById('count-vto-sin-fecha');
+    if (sinFecha) sinFecha.textContent = vto['sin-fecha'];
 
     document.querySelectorAll('.vto-chip').forEach(chip => {
         const nivel = chip.dataset.vto;
@@ -1543,7 +1593,7 @@ function renderListaVencimientos() {
                     <span class="vto-badge ${nv}">${textoVto(i)}</span>
                     <span class="meta-chip">Vence ${fechaLegible(i.fechaVto)}</span>
                     ${i.monto ? `<span class="monto-badge">${formatMonto(i.monto)}</span>` : ''}
-                    <span class="status-badge ${i.estado}">${textoEstado(i.estado)}</span>
+                    <span class="status-badge ${estadoVisible(i)}">${textoEstado(estadoVisible(i))}</span>
                 </div>
             </div>
             <button class="btn-secondary vto-row-btn">Abrir</button>
