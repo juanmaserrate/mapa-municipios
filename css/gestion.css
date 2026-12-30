@@ -300,3 +300,60 @@ textarea.campo { resize: vertical; min-height: 70px; }
     .cal-grilla { grid-auto-rows: 54px; } .cal-dia { align-items: center; padding: 5px 2px; } .cal-num { align-self: center; }
     .cal-ev, .cal-mas { display: none; } .cal-puntos { display: flex; } .cal-semana span { padding: 8px 0; text-align: center; }
 }
+
+/* ---------- Recorrido de la licitación, datos corregidos a mano y registros ---------- */
+.opcion { display: flex; gap: 8px; align-items: center; font-size: 13.5px; font-weight: 500; color: var(--texto); cursor: pointer; }
+.opcion input { width: 17px; height: 17px; accent-color: var(--primario); flex: none; }
+.mini-alta { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 6px 0 10px; padding: 12px; border: 1px dashed var(--borde2); border-radius: 11px; background: #fafbff; }
+.mini-alta .c { flex: 1 1 160px; }
+.socs-lic { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 12px; }
+.fecha-clave { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; gap: 10px; align-items: center; padding: 9px 12px; border: 1px solid var(--borde); border-radius: 11px; }
+.fecha-clave + .fecha-clave { margin-top: 6px; }
+.fecha-clave b { display: block; font-size: 13.5px; font-weight: 600; }
+.fecha-clave small { display: block; color: var(--suave); font-size: 12px; line-height: 1.35; }
+.fecha-clave.manual { border-color: #fde68a; background: var(--ojo-bg); }
+.etapas { display: grid; gap: 6px; }
+.etapa { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 11px; }
+.etapa > b { min-width: 86px; font-size: 13px; }
+.etapa .btn { white-space: normal; text-align: left; }
+.dato { position: relative; }
+.lapiz { font-size: 11.5px; font-weight: 600; color: var(--primario2); padding: 3px 7px; border-radius: 7px; transition: background-color .15s ease, transform .15s var(--ease-out); }
+.lapiz:active { transform: scale(.97); }
+.lapiz:focus-visible { outline: 2px solid var(--primario); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .lapiz:hover { background: var(--primario-bg); } }
+.dato .lapiz { margin: 4px 0 0 -7px; }
+.dato.manual { border-color: #fde68a; background: var(--ojo-bg); }
+.dato em.revisado { color: #92400e; }
+.dato .origen { font-weight: 500; color: var(--tenue); }
+.alternativa { display: block; margin-top: 4px; font-size: 12px; color: #92400e; background: var(--ojo-bg); border: 1px solid #fde68a; border-radius: 8px; padding: 4px 8px; cursor: pointer; }
+.editor-dato { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 12px; border: 1px dashed var(--borde2); border-radius: 11px; background: #fafbff; }
+.editor-dato .c { flex: 1 1 200px; }
+.check .texto { flex: 1; min-width: 0; }
+.check .lapiz { flex: none; }
+.agregar-papel { display: flex; gap: 8px; margin-top: 10px; }
+.aviso + .aviso, .aviso + .bloque { margin-top: 8px; }
+.aviso.mal { background: var(--mal-bg); border-color: #fecaca; color: #991b1b; }
+.tabla-ancha { overflow-x: auto; } .tabla-ancha .tabla { min-width: 720px; }
+.total.detalle { grid-column: 1 / -1; } .total.detalle span { font-size: 12.5px; color: var(--suave); }
+.registros { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--borde); display: grid; gap: 6px; }
+.registros > b { font-size: 12px; color: var(--suave); }
+.registro { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; font-size: 12.5px; }
+.cal-proximos { display: grid; gap: 16px; max-width: 760px; }
+.cal-proximos h3 { font-size: 14px; margin-bottom: 6px; } .cal-proximos h3::first-letter { text-transform: uppercase; }
+.cal-proximos h3 span { font-weight: 500; color: var(--suave); font-size: 12.5px; margin-left: 6px; }
+.cal-item small.regla { white-space: normal; color: var(--tenue); font-size: 11.5px; }
+@media (max-width: 700px) {
+    .fecha-clave { grid-template-columns: 1fr; } .registro { grid-template-columns: 1fr auto; } .registro .btn { grid-column: 1 / -1; justify-self: start; }
+    .cal-nav { flex-wrap: wrap; } .check { flex-wrap: wrap; } .check small { margin-left: 26px; padding-left: 0; }
+}
+/* La fila de sociedad puede traer botón de alta además de la etiqueta de situación */
+.fila-soc { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+@media (max-width: 700px) { .fila-soc { grid-template-columns: auto minmax(0, 1fr); } .fila-soc > .btn, .fila-soc > .etq { grid-column: 2; justify-self: start; } }
+/* En el celular la tabla de renglones se desliza sola, sin ensanchar el panel */
+.panel-cuerpo > * { min-width: 0; } .tabla-ancha { max-width: 100%; }
+@media (max-width: 700px) {
+    .check .texto { flex: 1 1 calc(100% - 30px); }
+    .check small { margin-left: 26px; padding-left: 0; white-space: normal; flex: 1; }
+    .agregar-papel { flex-wrap: wrap; } .agregar-papel .campo { flex: 1 1 100%; }
+    .pide-item b { flex-wrap: wrap; }
+}
