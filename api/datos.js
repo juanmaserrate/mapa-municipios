@@ -1,6 +1,7 @@
 // API de datos: todo lo que el navegador lee y escribe pasa por acá.
 const express = require('express');
 const { consultar, enTransaccion } = require('../db/pool');
+const { leerImporte } = require('../js/numeros');
 
 const router = express.Router();
 
@@ -9,7 +10,8 @@ const router = express.Router();
 function perfilDe(req) {
     return {
         id: (req.get('X-Perfil-Id') || '').slice(0, 60) || null,
-        nombre: (req.get('X-Perfil-Nombre') || '').slice(0, 120) || null
+        // Gestión manda el nombre codificado (acentos); el mapa lo manda tal cual
+        nombre: (() => { const n = (req.get('X-Perfil-Nombre') || '').slice(0, 240); try { return decodeURIComponent(n); } catch (e) { return n; } })() || null
     };
 }
 
@@ -25,6 +27,7 @@ function aInscripcion(fila) {
         fechaVto: fila.fecha_vto ? fila.fecha_vto.toISOString().slice(0, 10) : '',
         sinVto: !!fila.sin_vto,
         monto: fila.monto === null ? null : Number(fila.monto),
+        enlace: fila.enlace || '',
         creadoPor: fila.creado_por,
         creado: fila.creado_en,
         actualizadoPor: fila.actualizado_por,
@@ -46,15 +49,18 @@ async function registrar(cliente, perfil, accion, entidad, entidadId, antes, des
 
 router.get('/estado', async (req, res) => {
     try {
-        const [sociedades, inscripciones, perfiles] = await Promise.all([
+        const [sociedades, inscripciones, perfiles, rubros] = await Promise.all([
             consultar('SELECT * FROM sociedades WHERE activa ORDER BY orden, nombre'),
             consultar('SELECT * FROM inscripciones'),
-            consultar('SELECT * FROM perfiles WHERE activo ORDER BY nombre')
+            consultar('SELECT * FROM perfiles WHERE activo ORDER BY nombre'),
+            // La lista de rubros es una sola para todo el sistema (radar, licitaciones, contratos)
+            consultar('SELECT id, nombre FROM rubros WHERE activo ORDER BY orden, nombre').catch(() => [])
         ]);
         res.json({
             clientes: sociedades.map(s => ({ id: s.id, nombre: s.nombre, color: s.color })),
             inscripciones: inscripciones.map(aInscripcion),
             perfiles: perfiles.map(p => ({ id: p.id, nombre: p.nombre, rol: p.rol })),
+            rubros: rubros.map(r => ({ id: r.id, nombre: r.nombre })),
             servidor: true
         });
     } catch (e) {
@@ -71,36 +77,49 @@ router.post('/inscripciones', async (req, res) => {
     if (!b.municipioId || !b.clienteId || !b.estado) {
         return res.status(400).json({ error: 'Faltan municipio, sociedad o estado' });
     }
+    const m = leerImporte(b.monto, 'El monto');
+    if (m.error) return res.status(400).json({ error: m.error });
     try {
         const guardada = await enTransaccion(async (cliente) => {
-            const { rows } = await cliente.query(
-                `INSERT INTO inscripciones
-                   (id, municipio_id, sociedad_id, estado, descripcion, notas,
-                    fecha_alta, fecha_vto, sin_vto, monto, creado_por)
-                 VALUES ($1,$2,$3,$4,$5,$6,
-                         NULLIF($7,'')::date, NULLIF($8,'')::date, $9, $10, $11)
-                 ON CONFLICT (municipio_id, sociedad_id) DO UPDATE SET
-                    estado = EXCLUDED.estado,
-                    descripcion = EXCLUDED.descripcion,
-                    notas = EXCLUDED.notas,
-                    fecha_alta = EXCLUDED.fecha_alta,
-                    fecha_vto = EXCLUDED.fecha_vto,
-                    sin_vto = EXCLUDED.sin_vto,
-                    monto = EXCLUDED.monto,
-                    actualizado_por = $11,
-                    actualizado_en = now()
-                 RETURNING *`,
-                [b.id || 'ins_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-                 b.municipioId, b.clienteId, b.estado, b.descripcion || '', b.notas || '',
-                 b.fechaAlta || '', b.fechaVto || '', !!b.sinVto,
-                 b.monto === null || b.monto === undefined || b.monto === '' ? null : b.monto,
-                 perfil.nombre]
-            );
-            await registrar(cliente, perfil, 'guardar', 'inscripcion', rows[0].id, null, b);
-            return rows[0];
+            // Un alta por sociedad y por municipio. Si ya existe, nunca se pisa sin que la persona lo sepa:
+            // el alta se edita por su id; cargarla "de nuevo" devuelve un aviso con la que ya está.
+            const previa = b.id ? (await cliente.query('SELECT * FROM inscripciones WHERE id = $1', [b.id])).rows[0] : null;
+            const municipioId = previa ? previa.municipio_id : b.municipioId;
+            const otra = (await cliente.query(
+                'SELECT * FROM inscripciones WHERE municipio_id = $1 AND sociedad_id = $2 AND id <> $3',
+                [municipioId, b.clienteId, previa ? previa.id : ''])).rows[0];
+            if (otra) {
+                const e = new Error('Esa sociedad ya tiene un alta cargada en este municipio. Abrí la que existe para cambiarla.');
+                e.status = 409; e.existenteId = otra.id;
+                throw e;
+            }
+            const datos = [b.clienteId, b.estado, b.descripcion || '', b.notas || '',
+                 b.fechaAlta || '', b.fechaVto || '', !!b.sinVto, m.valor,
+                 String(b.enlace || '').slice(0, 600), perfil.nombre];
+            let fila;
+            if (previa) {
+                fila = (await cliente.query(
+                    `UPDATE inscripciones SET sociedad_id=$2, estado=$3, descripcion=$4, notas=$5,
+                            fecha_alta=NULLIF($6,'')::date, fecha_vto=NULLIF($7,'')::date, sin_vto=$8, monto=$9,
+                            enlace=$10, actualizado_por=$11, actualizado_en=now()
+                      WHERE id=$1 RETURNING *`, [previa.id, ...datos])).rows[0];
+            } else {
+                fila = (await cliente.query(
+                    `INSERT INTO inscripciones
+                       (id, municipio_id, sociedad_id, estado, descripcion, notas,
+                        fecha_alta, fecha_vto, sin_vto, monto, enlace, creado_por)
+                     VALUES ($1,$2,$3,$4,$5,$6, NULLIF($7,'')::date, NULLIF($8,'')::date, $9,$10,$11,$12)
+                     RETURNING *`,
+                    [b.id || 'ins_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), municipioId, ...datos])).rows[0];
+            }
+            // El historial guarda cómo estaba antes, para poder reconstruirlo
+            await registrar(cliente, perfil, previa ? 'editar' : 'crear', 'inscripcion', fila.id,
+                previa ? aInscripcion(previa) : null, aInscripcion(fila));
+            return fila;
         });
         res.json(aInscripcion(guardada));
     } catch (e) {
+        if (e.status === 409) return res.status(409).json({ error: e.message, existenteId: e.existenteId });
         console.error('[api] error guardando inscripción:', e.message);
         res.status(500).json({ error: 'No se pudo guardar: ' + e.message });
     }
@@ -281,11 +300,16 @@ router.get('/historial', async (req, res) => {
     const limite = Math.min(Number(req.query.limite) || 300, 1000);
     try {
         const filas = await consultar(
+            // El municipio puede venir vacío (""), nulo o con cualquier cosa en registros viejos:
+            // solo se convierte a número cuando de verdad son dígitos. Si no, la fila sale sin municipio.
             `SELECT a.*, m.nombre AS municipio_nombre, s.nombre AS sociedad_nombre
                FROM auditoria a
                LEFT JOIN inscripciones i ON i.id = a.entidad_id AND a.entidad = 'inscripcion'
-               LEFT JOIN municipios m ON m.id = COALESCE(i.municipio_id, (a.despues->>'municipioId')::int)
-               LEFT JOIN sociedades s ON s.id = COALESCE(i.sociedad_id, a.despues->>'clienteId')
+               LEFT JOIN municipios m ON m.id = COALESCE(i.municipio_id,
+                    CASE WHEN COALESCE(a.despues->>'municipioId', a.antes->>'municipioId', a.antes->>'municipio_id') ~ '^[0-9]{1,6}$'
+                         THEN COALESCE(a.despues->>'municipioId', a.antes->>'municipioId', a.antes->>'municipio_id')::int END)
+               LEFT JOIN sociedades s ON s.id = COALESCE(i.sociedad_id, a.despues->>'clienteId', a.despues->>'sociedadId',
+                    a.antes->>'clienteId', a.antes->>'sociedad_id', a.antes->>'sociedadId')
               ORDER BY a.fecha DESC
               LIMIT $1`,
             [limite]

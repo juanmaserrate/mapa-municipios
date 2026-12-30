@@ -12,21 +12,37 @@ const router = express.Router();
 
 const VIVOS = `('oportunidad','en-preparacion','presentada','en-evaluacion')`;
 const RESUELTOS = `('ganada','perdida','desierta')`;
+// Un alta cuenta como inscripta solo si no está vencida. Vencida no es inscripta: no deja presentarse.
+const VIGENTE = `(i.estado = 'inscripto' AND (i.sin_vto OR i.fecha_vto IS NULL OR i.fecha_vto >= CURRENT_DATE))`;
+const VENCIDA = `(i.estado = 'inscripto' AND NOT i.sin_vto AND i.fecha_vto IS NOT NULL AND i.fecha_vto < CURRENT_DATE)`;
+// Las licitaciones de Provincia y Nación no tienen municipio: se nombran por el organismo
+const LUGAR = `COALESCE(m.nombre, NULLIF(l.organismo, ''), CASE l.jurisdiccion WHEN 'provincia' THEN 'Provincia de Buenos Aires' WHEN 'nacion' THEN 'Nación' WHEN 'caba' THEN 'CABA' ELSE 'Sin municipio' END)`;
+// Mismo competidor aunque el acta lo escriba distinto: sin mayúsculas, acentos, puntos ni espacios
+const CLAVE = `regexp_replace(lower(translate(c.nombre, 'ÁÉÍÓÚÜÑáéíóúüñ', 'AEIOUUNaeiouun')), '[^a-z0-9]+', '', 'g')`;
 
 router.get('/resumen', async (req, res) => {
     try {
         const [
             plata, porSociedad, embudo, exito, tiempos, trabadas,
             cobertura, dormidos, sinAlta, vencenConPlata, competidores,
-            porRubro, comprometido, sinResponsable
+            porRubro, comprometido, sinResponsable, altasVencidas, altasSinFecha
         ] = await Promise.all([
+
+            // (las dos últimas consultas están al final: altas vencidas y altas sin fecha de vencimiento)
 
             // --- Plata global ---
             consultar(`
                 SELECT
                     COALESCE(SUM(monto_ofertado)   FILTER (WHERE estado_proceso IN ${VIVOS}), 0)      AS ofertado_vivo,
                     COALESCE(SUM(monto_adjudicado) FILTER (WHERE estado_proceso = 'ganada'), 0)       AS ganado,
-                    COALESCE(SUM(monto_ofertado)   FILTER (WHERE estado_proceso = 'perdida'), 0)      AS perdido,
+                    -- Perdido: lo ofertado en las perdidas, más la parte que se ofertó y no se adjudicó en las ganadas
+                    COALESCE(SUM(monto_ofertado)   FILTER (WHERE estado_proceso = 'perdida'), 0)
+                      + COALESCE(SUM(GREATEST(monto_ofertado - monto_adjudicado, 0))
+                                 FILTER (WHERE estado_proceso = 'ganada' AND monto_ofertado IS NOT NULL AND monto_adjudicado IS NOT NULL), 0) AS perdido,
+                    COALESCE(SUM(GREATEST(monto_ofertado - monto_adjudicado, 0))
+                                 FILTER (WHERE estado_proceso = 'ganada' AND monto_ofertado IS NOT NULL AND monto_adjudicado IS NOT NULL), 0) AS no_adjudicado,
+                    COUNT(*) FILTER (WHERE estado_proceso = 'ganada' AND monto_ofertado IS NOT NULL AND monto_adjudicado IS NOT NULL
+                                       AND monto_adjudicado < monto_ofertado)::int AS ganadas_parciales,
                     COALESCE(SUM(monto_presupuesto) FILTER (WHERE monto_ofertado IS NOT NULL), 0)     AS presupuesto_comparable,
                     COALESCE(SUM(monto_ofertado)   FILTER (WHERE monto_presupuesto IS NOT NULL), 0)   AS ofertado_comparable,
                     COUNT(*)::int AS total
@@ -73,8 +89,8 @@ router.get('/resumen', async (req, res) => {
             // --- Trabadas: presentadas sin resultado hace más de 60 días ---
             consultar(`
                 SELECT l.id, l.objeto, l.expediente, l.fecha_apertura, l.monto_ofertado,
-                       m.nombre AS municipio, (CURRENT_DATE - l.fecha_apertura) AS dias
-                  FROM licitaciones l JOIN municipios m ON m.id = l.municipio_id
+                       ${LUGAR} AS municipio, (CURRENT_DATE - l.fecha_apertura) AS dias
+                  FROM licitaciones l LEFT JOIN municipios m ON m.id = l.municipio_id
                  WHERE l.estado_proceso IN ('presentada','en-evaluacion')
                    AND l.fecha_apertura IS NOT NULL
                    AND (CURRENT_DATE - l.fecha_apertura) > 60
@@ -84,7 +100,8 @@ router.get('/resumen', async (req, res) => {
             // --- Cobertura: en cuántos municipios está cada sociedad ---
             consultar(`
                 SELECT s.id, s.nombre,
-                       COUNT(*) FILTER (WHERE i.estado = 'inscripto')::int   AS inscripta,
+                       COUNT(*) FILTER (WHERE ${VIGENTE})::int   AS inscripta,
+                       COUNT(*) FILTER (WHERE ${VENCIDA})::int   AS vencida,
                        COUNT(*) FILTER (WHERE i.estado = 'por-iniciar')::int AS en_tramite,
                        (SELECT COUNT(*)::int FROM municipios)                AS total_municipios
                   FROM sociedades s
@@ -100,7 +117,7 @@ router.get('/resumen', async (req, res) => {
                   FROM inscripciones i
                   JOIN municipios m ON m.id = i.municipio_id
                   JOIN sociedades s ON s.id = i.sociedad_id
-                 WHERE i.estado = 'inscripto'
+                 WHERE ${VIGENTE}
                    AND NOT EXISTS (
                         SELECT 1 FROM licitaciones l
                          WHERE l.municipio_id = i.municipio_id
@@ -115,9 +132,10 @@ router.get('/resumen', async (req, res) => {
                   FROM licitaciones l
                   JOIN municipios m ON m.id = l.municipio_id
                  WHERE l.estado_proceso IN ${VIVOS}
+                   AND l.jurisdiccion = 'municipio'
                    AND NOT EXISTS (
                         SELECT 1 FROM inscripciones i
-                         WHERE i.municipio_id = l.municipio_id AND i.estado = 'inscripto'
+                         WHERE i.municipio_id = l.municipio_id AND ${VIGENTE}
                    )
                  ORDER BY m.nombre LIMIT 50
             `),
@@ -137,12 +155,12 @@ router.get('/resumen', async (req, res) => {
 
             // --- Quién nos gana ---
             consultar(`
-                SELECT c.nombre,
+                SELECT MIN(c.nombre) AS nombre,
                        COUNT(*)::int AS veces,
                        COUNT(*) FILTER (WHERE c.resultado = 'gano')::int AS gano,
                        ROUND(AVG(c.monto_ofertado))::bigint AS promedio
                   FROM licitacion_competidores c
-                 GROUP BY c.nombre
+                 GROUP BY ${CLAVE}
                  ORDER BY gano DESC, veces DESC
                  LIMIT 15
             `),
@@ -171,13 +189,30 @@ router.get('/resumen', async (req, res) => {
             // --- Oportunidades todavia sin empresa responsable ---
             consultar(`
                 SELECT l.id, l.objeto, l.rubro, l.fecha_apertura, l.monto_ofertado,
-                       m.nombre AS municipio
+                       ${LUGAR} AS municipio
                   FROM licitaciones l
-                  JOIN municipios m ON m.id = l.municipio_id
+                  LEFT JOIN municipios m ON m.id = l.municipio_id
                  WHERE l.estado_proceso IN ${VIVOS}
                    AND NOT EXISTS (SELECT 1 FROM licitacion_sociedades ls WHERE ls.licitacion_id = l.id)
                  ORDER BY l.fecha_apertura NULLS LAST
                  LIMIT 50
+            `),
+
+            // --- Altas vencidas: figuran cargadas, pero hoy no dejan presentarse ---
+            consultar(`
+                SELECT m.nombre AS municipio, s.nombre AS sociedad, i.fecha_vto,
+                       (CURRENT_DATE - i.fecha_vto) AS dias
+                  FROM inscripciones i
+                  JOIN municipios m ON m.id = i.municipio_id
+                  JOIN sociedades s ON s.id = i.sociedad_id
+                 WHERE ${VENCIDA} AND s.activa
+                 ORDER BY i.fecha_vto DESC LIMIT 100
+            `),
+
+            // --- Altas inscriptas sin fecha de vencimiento cargada: el sistema no puede avisar ---
+            consultar(`
+                SELECT COUNT(*)::int AS n FROM inscripciones i
+                 WHERE i.estado = 'inscripto' AND i.fecha_vto IS NULL AND NOT i.sin_vto
             `)
         ]);
 
@@ -192,6 +227,8 @@ router.get('/resumen', async (req, res) => {
                 ofertadoVivo: Number(p.ofertado_vivo),
                 ganado: Number(p.ganado),
                 perdido: Number(p.perdido),
+                noAdjudicado: Number(p.no_adjudicado),
+                ganadasParciales: p.ganadas_parciales,
                 desvioPresupuesto: desvio === null ? null : Number(desvio.toFixed(1)),
                 comprometidoPorMes: Math.round(Number(comprometido[0].por_mes)),
                 ganadasSinPlazo: comprometido[0].sin_plazo,
@@ -217,10 +254,13 @@ router.get('/resumen', async (req, res) => {
                 dias: Number(t.dias), monto: t.monto_ofertado === null ? null : Number(t.monto_ofertado)
             })),
             cobertura: cobertura.map(c => ({
-                nombre: c.nombre, inscripta: c.inscripta, enTramite: c.en_tramite,
+                nombre: c.nombre, inscripta: c.inscripta, vencida: c.vencida, enTramite: c.en_tramite,
                 total: c.total_municipios, sin: c.total_municipios - c.inscripta
             })),
             dormidos: dormidos.map(d => ({ municipio: d.municipio, sociedad: d.sociedad })),
+            altasVencidas: altasVencidas.map(a => ({ municipio: a.municipio, sociedad: a.sociedad,
+                fechaVto: a.fecha_vto ? a.fecha_vto.toISOString().slice(0, 10) : '', dias: Number(a.dias) })),
+            altasSinFecha: altasSinFecha[0].n,
             sinAltaVigente: sinAlta.map(s => ({ municipio: s.municipio, objeto: s.objeto })),
             vencenConPlata: {
                 cantidad: vencenConPlata[0].cantidad,

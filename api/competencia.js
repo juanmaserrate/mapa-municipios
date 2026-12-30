@@ -11,7 +11,10 @@ const router = express.Router();
 
 // Los nombres vienen escritos a mano en cada acta: se agrupan por el
 // nombre en minúscula y sin espacios de más, pero se muestra el original.
-const CLAVE = `lower(trim(c.nombre))`;
+// Mismo competidor aunque el acta lo escriba distinto: "TUX S.A" = "TUX SA" = "Tux s.a."
+// (sin mayúsculas, acentos, puntos ni espacios). Es la misma regla que claveEmpresa() en api/licitaciones.js.
+const CLAVE = `regexp_replace(lower(translate(c.nombre, 'ÁÉÍÓÚÜÑáéíóúüñ', 'AEIOUUNaeiouun')), '[^a-z0-9]+', '', 'g')`;
+const LUGAR = `COALESCE(m.nombre, NULLIF(l.organismo, ''), CASE l.jurisdiccion WHEN 'provincia' THEN 'Provincia de Buenos Aires' WHEN 'nacion' THEN 'Nación' WHEN 'caba' THEN 'CABA' ELSE 'Sin municipio' END)`;
 
 router.get('/competencia', async (req, res) => {
     try {
@@ -23,7 +26,11 @@ router.get('/competencia', async (req, res) => {
                        MIN(c.nombre) AS nombre,
                        COUNT(*)::int AS veces,
                        COUNT(*) FILTER (WHERE c.resultado = 'gano')::int AS gano,
-                       COUNT(DISTINCT l.municipio_id)::int AS municipios,
+                       COUNT(DISTINCT ${LUGAR})::int AS municipios,
+                       string_agg(DISTINCT NULLIF(trim(c.tipo_garantia), ''), ', ') AS garantias,
+                       ROUND(AVG(c.monto_garantia))::bigint AS garantia_promedio,
+                       string_agg(DISTINCT NULLIF(trim(c.zonas), ''), ' · ') AS zonas,
+                       COUNT(DISTINCT c.nombre)::int AS formas_de_escribirlo,
                        ROUND(AVG(c.monto_ofertado))::bigint AS promedio,
                        MIN(c.monto_ofertado) AS minimo,
                        MAX(c.monto_ofertado) AS maximo,
@@ -36,27 +43,27 @@ router.get('/competencia', async (req, res) => {
                            END
                        )::numeric, 1) AS desvio_vs_nosotros,
                        to_char(MAX(COALESCE(l.fecha_apertura, l.creado_en::date)), 'YYYY-MM-DD') AS ultima_vez,
-                       string_agg(DISTINCT m.nombre, ', ' ORDER BY m.nombre) AS donde
+                       string_agg(DISTINCT ${LUGAR}, ', ') AS donde
                   FROM licitacion_competidores c
                   JOIN licitaciones l ON l.id = c.licitacion_id
-                  JOIN municipios m ON m.id = l.municipio_id
+                  LEFT JOIN municipios m ON m.id = l.municipio_id
                  GROUP BY ${CLAVE}
                  ORDER BY veces DESC, gano DESC
             `),
 
             // --- Dónde hay más competencia ---
             consultar(`
-                SELECT m.nombre AS municipio,
+                SELECT ${LUGAR} AS municipio,
                        COUNT(DISTINCT l.id)::int AS licitaciones,
                        COUNT(DISTINCT ${CLAVE})::int AS competidores,
                        ROUND(AVG(sub.cuantos), 1) AS promedio_por_licitacion
                   FROM licitaciones l
-                  JOIN municipios m ON m.id = l.municipio_id
+                  LEFT JOIN municipios m ON m.id = l.municipio_id
                   JOIN licitacion_competidores c ON c.licitacion_id = l.id
                   JOIN (SELECT licitacion_id, COUNT(*)::int AS cuantos
                           FROM licitacion_competidores GROUP BY licitacion_id) sub
                        ON sub.licitacion_id = l.id
-                 GROUP BY m.nombre
+                 GROUP BY 1
                  ORDER BY competidores DESC, licitaciones DESC
             `),
 
@@ -64,7 +71,9 @@ router.get('/competencia', async (req, res) => {
             consultar(`
                 SELECT ${CLAVE} AS clave,
                        MIN(c.nombre) AS nombre,
-                       COUNT(*) FILTER (WHERE l.estado_proceso = 'ganada')::int  AS ganamos,
+                       -- Si la ganamos y el otro también figura como ganador, fue compartida (por zonas o renglones): no es una victoria sobre él
+                       COUNT(*) FILTER (WHERE l.estado_proceso = 'ganada' AND c.resultado <> 'gano')::int AS ganamos,
+                       COUNT(*) FILTER (WHERE l.estado_proceso = 'ganada' AND c.resultado = 'gano')::int  AS compartidas,
                        COUNT(*) FILTER (WHERE l.estado_proceso = 'perdida')::int AS perdimos,
                        COUNT(*) FILTER (WHERE l.estado_proceso IN
                             ('oportunidad','en-preparacion','presentada','en-evaluacion'))::int AS sin_resolver
@@ -103,7 +112,11 @@ router.get('/competencia', async (req, res) => {
                 maximo: c.maximo === null ? null : Number(c.maximo),
                 desvio: c.desvio_vs_nosotros === null ? null : Number(c.desvio_vs_nosotros),
                 ultimaVez: c.ultima_vez || '',
-                donde: c.donde || ''
+                donde: c.donde || '',
+                garantias: c.garantias || '',
+                garantiaPromedio: c.garantia_promedio === null ? null : Number(c.garantia_promedio),
+                zonas: c.zonas || '',
+                formasDeEscribirlo: c.formas_de_escribirlo
             })),
             porMunicipio: porMunicipio.map(m => ({
                 municipio: m.municipio,
@@ -114,6 +127,7 @@ router.get('/competencia', async (req, res) => {
             caraACara: caraACara.map(c => ({
                 nombre: c.nombre,
                 ganamos: c.ganamos,
+                compartidas: c.compartidas,
                 perdimos: c.perdimos,
                 sinResolver: c.sin_resolver
             }))
