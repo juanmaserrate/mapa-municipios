@@ -61,11 +61,8 @@ UPDATE cotizaciones SET jurisdiccion = 'municipio' WHERE jurisdiccion = '' AND m
 UPDATE contratos    SET jurisdiccion = 'municipio' WHERE jurisdiccion = '' AND municipio_id IS NOT NULL;
 
 -- ---------- Rubros: palabras que hacían entrar avisos ajenos ----------
--- "com" entraba por el ".com.ar" de los correos y "dm" suelto por siglas de hospitales.
--- Quedan las formas completas, que son las que usa el SAE.
-UPDATE rubros SET palabras = array_remove(array_remove(palabras, 'com'), 'dm')
-    || ARRAY['dmc y comedor','desayuno merienda','dm y comedor','modulo dm']
- WHERE id = 'servicio-alimentario' AND ('com' = ANY(palabras) OR 'dm' = ANY(palabras));
+-- "com" entraba por el ".com.ar" de los correos: eso se arregló en el radar, que ya no lee correos ni páginas web.
+-- "com" y "dm" NO se sacan: son las siglas (comedor, desayuno-merienda) con que Comercial anota el SAE en su planilla.
 -- "almacen" solo hacía entrar depósitos y áreas de hospitales ("Servicio de Almacén")
 UPDATE rubros SET palabras = array_remove(palabras, 'almacen') || ARRAY['articulos de almacen','productos de almacen']
  WHERE id = 'alimentos-secos' AND 'almacen' = ANY(palabras);

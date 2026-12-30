@@ -143,12 +143,13 @@ describe('Correos y páginas web no dicen qué se compra', () => {
         assert.strictEqual(rubro('REPARACION DE BOMBA CENTRIFUGA - consultas: compras@aguasbonaerenses.com.ar'), null);
         assert.strictEqual(rubro('Mantenimiento de ascensores. Pliegos en www.hospital.com.ar'), null);
         assert.strictEqual(rubro('Reparación de estanterías del Servicio de Almacén'), null);
-        assert.strictEqual(rubro('REPUESTOS PARA EQUIPO DM 400'), null);
+        assert.strictEqual(rubro('Adquisición de Art. de Aseo Personal a requerimiento del Área de Almacenes y Depósitos del Hospital'), null);
     });
 
-    test('lo alimentario sigue entrando con las frases completas', () => {
-        assert.strictEqual(rubro('MODULO DM Y COMEDOR - ESCUELAS'), 'servicio-alimentario');
-        assert.strictEqual(rubro('Provisión de desayuno merienda para jardines'), 'servicio-alimentario');
+    test('las siglas del SAE en la planilla de Comercial siguen entrando', () => {
+        assert.strictEqual(rubro('COM Marzo- Mayo 2026 Dirección Gral. de Cultura y Educación'), 'servicio-alimentario');
+        assert.strictEqual(rubro('DM  Junio- Agosto 2026'), 'servicio-alimentario');
+        assert.strictEqual(rubro('DM- COM (Cofex, Ricci, Lococo)'), 'servicio-alimentario');
         assert.strictEqual(rubro('ADQUISICION DE ARTICULOS DE ALMACEN'), 'alimentos-secos');
     });
 });

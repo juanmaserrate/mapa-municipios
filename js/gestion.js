@@ -899,7 +899,7 @@ function panelCotizacion(id, pliego, lic) {
         await cargar();
         // Ganada: el paso que sigue es el contrato, que se arma con los datos de la licitación
         if (estado === 'ganada' && l && !E.datos.contratos.some(x => x.licitacionId === l.id) && confirm('La cotización quedó como ganada. ¿Cargar ahora el contrato con los datos de la licitación?')) return panelContrato(null, licDe(l.id), r.id);
-        cerrarPanel(); E.vista = 'cotizaciones'; dibujar();
+        cerrarPanel(); E.vista = 'cotizaciones'; location.hash = 'cotizaciones'; dibujar();
     };
     const b = $('#c-borrar', p); if (b) b.onclick = async () => { if (confirm('¿Borrar esta cotización?')) { await hacer(() => api('/gestion/cotizaciones/' + id, null, 'DELETE'), 'Borrada'); cerrarPanel(); } };
 }
